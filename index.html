@@ -128,6 +128,10 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 .section{display:flex;flex-direction:column}
 .sechead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:10px}
 .grp{padding:16px 0 6px}
+.cbnote{background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px;margin-top:-8px}
+.cbnote p{font-size:.9375rem;color:var(--muted)}
+.cbnote p b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
+.cbnote .btn{min-height:46px;padding:10px 14px;font-size:.9375rem}
 .station{display:flex;align-items:center;gap:8px;font-size:.75rem;font-weight:600;color:var(--accent);padding:12px 0 2px}
 .station::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--accent)}
 .row{display:flex;align-items:center;gap:14px;padding:8px 0;border-top:1px solid var(--line)}
@@ -1004,7 +1008,39 @@ function workSteps(id){
   });
   return out;
 }
+/* ---------- comeback mode ----------
+   After 7+ days without lifting (or on the very first workout), the next two sessions ramp you back in,
+   so you get a pump without the soreness that makes people skip the rest of the week.
+   Session 1 (easy): about half the sets, ~70% of your usual weight, stop with 3-4 reps left.
+   Session 2 (ramp): one set fewer on big lifts, ~85% weight, stop with 2-3 reps left. Then normal. */
+let fullToday=false;   // "do the full workout anyway"
+function liftDates(){ return [...new Set(getHistory().filter(e=>e.day!=="R").map(e=>e.date))].sort(); }
+function comebackInfo(){
+  const d=liftDates(), today=isoDay(new Date()), gap=(a,b)=>Math.round((toDate(b)-toDate(a))/dayMs);
+  if(!d.length) return {level:1, first:true};
+  const last=d[d.length-1];
+  if(last!==today && gap(last,today)>=7) return {level:1, away:gap(last,today)};
+  let start=0; for(let i=1;i<d.length;i++) if(gap(d[i-1],d[i])>=7) start=i;
+  const back=d.slice(start).filter(x=>x<today).length;
+  return back===0 ? {level:1, first:start===0} : back===1 ? {level:2} : {level:0};
+}
+const cbLevel = () => fullToday ? 0 : comebackInfo().level;
+const cbSets = (n,level) => level===1 ? Math.max(1,Math.ceil(n/2)) : level===2 && n>=3 ? n-1 : n;
+const cbRounds = (n,level) => level===1 ? 1 : n;
+const CB_TXT = {1:"Comeback day: about 70% of your usual weight. Stop with 3–4 reps left. Chase the pump, not the burn.",
+                2:"Ramp-up day: about 85% of your usual weight. Stop with 2–3 reps left."};
+function cbTransform(steps,level){
+  if(!level) return steps;
+  return steps.map(x=>{
+    if(x.kind!=="work") return x;
+    if(x.rounds && x.round){ const R=cbRounds(x.rounds,level); return x.round>R ? null : {...x, rounds:R, cb:level}; }
+    return {...x, sets:cbSets(x.sets||1,level), cb:level};
+  }).filter(Boolean);
+}
 function buildSteps(id){
+  return cbTransform(buildSteps0(id), cbLevel());
+}
+function buildSteps0(id){
   if(id==="M") return [...[WARM[0],WARM[1],WARM[2]].map(x=>({...x, kind:"warm"})), ...circuitSteps().filter(x=>!x.isRest), ...COOL_ALL.slice(0,3).map(x=>({...x, kind:"cool"}))];
   const gym=isGym(id), upper=id[0]==="U", pulls=/^U/.test(id) && !gym;
   const warm = [
@@ -1031,6 +1067,7 @@ function isoDay(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2
 const LETTER_OLD = {A:"A", B:"B", M:"Q", R:"R", G1:"L", G2:"Ar"};
 const letterOf = d => /^[UL][12]/.test(d) ? d.slice(0,2) : (LETTER_OLD[d]||"·");
 const nameOf = d => d==="R" ? "Run" : d==="M" ? "Quick circuit" : dayTitle(d) + (/G$/.test(d) ? " (gym)" : /H$/.test(d) ? " (home)" : "");
+const histName = e => e.title || (nameOf(e.day) + (e.cb===1?", easy day":e.cb===2?", ramp-up":""));
 function getHistory(){ const h = store.get("history"); return Array.isArray(h) ? h : []; }
 function weekStrip(){
   const done = new Set(store.get("doneDates")||[]), now = new Date();
@@ -1120,7 +1157,7 @@ function historyBlock(){
   return `<div class="section"><div class="sechead"><h3>History</h3><span class="muted small">${h.length} ${h.length===1?"workout":"workouts"}</span></div>
     <div class="list hist">${list.map(e=>{
       const d = new Date(e.date+"T12:00:00");
-      return `<div><span class="hl"><i class="badge-l ${e.day==="M"?"q":e.day==="R"?"r":/^L/.test(e.day)?"g":""}">${letterOf(e.day)}</i><span><b>${esc(e.title||nameOf(e.day))}</b><br><span class="muted small">${esc(d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}))}</span></span></span>
+      return `<div><span class="hl"><i class="badge-l ${e.day==="M"?"q":e.day==="R"?"r":/^L/.test(e.day)?"g":""}">${letterOf(e.day)}</i><span><b>${esc(histName(e))}</b><br><span class="muted small">${esc(d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}))}</span></span></span>
         <span class="small">${e.mins} min${e.reps?`<br>${e.reps} reps`:""}${e.date===today?`<br><button class="rm" onclick="askRemove(${e._i})" aria-label="Remove ${esc(e.title||nameOf(e.day))}">Remove</button>`:""}</span></div>`;}).join("")}</div>
     ${h.some(e=>e.date===today)?`<p class="small muted" style="padding-top:8px">You can remove today's workouts until midnight. After that they're locked in.</p>`:""}
     ${h.length>5?`<button class="morebtn" onclick="showAll=!showAll;home()">${showAll?"Show less":"Show all "+h.length}</button>`:""}</div>`;
@@ -1285,6 +1322,8 @@ function planGuide(){
     <p>Every muscle gets trained twice a week, which builds muscle better than once. Each day has a gym and a home version, so a missed gym trip never breaks the week.</p>
     <p>At the gym, exercises are grouped by station (bench and dumbbells, machines, cables), so you finish everything at the bench before moving on and don't have to wait for it again later.</p>
     <p>Other days: walk, play sport, or do the optional easy run. Take at least one full rest day.</p>`)}
+  ${sec("Coming back after a break",`<p>Haven't lifted for a week or more? The app makes your next session an <b>easy day</b>: about half the sets, about 70% of your usual weight, stopping with 3–4 reps left. The one after is a <b>ramp-up</b> at about 85%. Then you're back to the full plan.</p>
+    <p>One easier session protects you from most of the soreness for the following weeks, so you don't end up too sore to train for days. Your normal weights are remembered, so the lighter numbers don't lower what the app suggests afterwards.</p>`)}
   ${sec("How to get stronger",`<p><b>Stop each set with 1–2 good reps left.</b> Not to failure: you grow just as well and recover faster.</p>
     <p><b>Double progression.</b> Each exercise has a rep range like 8–12. Use the same weight until you hit the top on every set, then add 5 lb next time and start at the bottom of the range again. The app tracks this and tells you when.</p>
     <p>Bodyweight moves get harder instead of heavier: feet on a chair for push-ups, slow 3-second lowerings for pull-ups.</p>
@@ -1320,16 +1359,23 @@ function home(){
   stopTimer(); setPhase("home"); document.documentElement.classList.remove("tbl");
   if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock=null; }
   const sh=document.getElementById("sheet"); if(sh) sh.remove();
-  const next = suggested(), id = curId(), steps = buildSteps(id), mins = minsFor(id);
+  const cbi = comebackInfo(), lvl = fullToday ? 0 : cbi.level;
+  const next = suggested(), id = curId(), steps = buildSteps(id), mins = Math.round(minsFor(id)*(lvl===1?.6:lvl===2?.85:1)/5)*5;
   const work = pick==="M" ? CIRCUIT.map(x=>({...x, sets:3, target:x.timed?"30 sec":x.target}))
-    : DAY[id].list.flatMap(x=>x.superset ? x.superset.map((y,i)=>({...y, st:x.st, sets:x.rounds, target:`${y.target}, superset with ${x.superset[1-i].name.toLowerCase()}`})) : [x]);
+    : DAY[id].list.flatMap(x=>x.superset ? x.superset.map((y,i)=>({...y, st:x.st, sets:cbRounds(x.rounds,lvl), target:`${y.target}, superset with ${x.superset[1-i].name.toLowerCase()}`})) : [{...x, sets:cbSets(x.sets,lvl)}]);
   const today = new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
   const mon = isoDay(mondayOf(new Date())), weekCount = sessionsIn(mon), goal = weekGoal(), streak = weekStreak();
   const row = s => `<div class="row"><canvas class="thumb" data-anim="${ANIM_BY_NAME[s.name]||""}" aria-hidden="true"></canvas>
      <div><b>${esc(s.name)}</b><span>${esc(dose(s))}</span></div></div>`;
   const grp = (label, list) => `<details class="grpd" ontoggle="paintThumbs()"><summary><b>${label}</b><span>${list.length} moves, ${Math.round(list.reduce((a,x)=>a+(x.secs||0),0)/60)} min</span></summary><div class="inner">${list.map(row).join("")}</div></details>`;
   const titleLines = pick==="M" ? "Quick circuit" : esc(PLAN[pick].focus);
-  const kicker = pick==="M" ? "Busy-day version" : `${PLAN[pick].title}${pick===next?" · Up next":""}`;
+  const kicker = (lvl ? (lvl===1?"Comeback · Easy day · ":"Comeback · Ramp-up · ") : "") + (pick==="M" ? "Busy-day version" : `${PLAN[pick].title}${pick===next&&!lvl?" · Up next":""}`);
+  const cbNote = cbi.level ? `<section class="cbnote" aria-label="Comeback mode">${fullToday
+      ? `<p><b>Full workout selected.</b> If you've been away, an easy day first means less soreness and a better week.</p><button class="btn" onclick="fullToday=false;home()">Use the easy version</button>`
+      : `<p><b>${cbi.level===1 ? (cbi.first&&!cbi.away ? "First workouts start easy." : `Welcome back${cbi.away?` after ${cbi.away} days`:""}. Today is an easy day.`) : "Second session back: a ramp-up day."}</b>
+        ${cbi.level===1 ? "About half the sets at about 70% of your usual weight, stopping with 3–4 reps left. You'll get the pump without being too sore to train again in two days." : "One set fewer on the big lifts at about 85% weight, stopping with 2–3 reps left."}
+        ${cbi.level===1 ? "Next session ramps up, then you're back to the full plan." : "After this one you're back to the full plan."}</p>
+        <button class="btn" onclick="fullToday=true;home()">Do the full workout anyway</button>`}</section>` : "";
   $(`
    <header class="mast">
      <div class="wordmark"><span class="brand"><i aria-hidden="true"></i>KONG</span><h1>${greet()}</h1><span>${esc(today)}</span></div>
@@ -1348,6 +1394,7 @@ function home(){
          <div><b>${pick==="M"?"3":work.length}</b><span>${pick==="M"?"Rounds":"Exercises"}</span></div>
          <div><b>${pick==="M"?"Bar + DB":where==="gym"?"Gym":"DBs + bar"}</b><span>Equipment</span></div></div></div>
    </section>
+   ${cbNote}
    ${habitsCard()}
    ${runCard()}
    ${weighCard()}
@@ -1367,7 +1414,7 @@ function home(){
 /* Before a workout first changes a saved value, remember what it was, so removing the workout can put it back. */
 function snapKey(k){ S.snap=S.snap||{}; if(!(k in S.snap)) S.snap[k]=store.get(k); }
 function start(){
-  S = {day:curId(), prev:{}, disp:{}, lb:null, steps:buildSteps(curId()), i:0, set:1, phase:"work", left:0, total:0, running:false, logs:{}, t:null, reps:0, t0:Date.now(), snap:{}};
+  S = {day:curId(), cb:cbLevel(), prev:{}, disp:{}, lb:null, steps:buildSteps(curId()), i:0, set:1, phase:"work", left:0, total:0, running:false, logs:{}, t:null, reps:0, t0:Date.now(), snap:{}};
   try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
   if(navigator.wakeLock){ navigator.wakeLock.request("screen").then(w=>wakeLock=w).catch(()=>{}); }
   scrollTo(0,0); enter();
@@ -1375,15 +1422,17 @@ function start(){
 function cur(){return S.steps[S.i];}
 /* Gym weights: each exercise keeps its most recent session, saved set by set. */
 const gymKey = s => "gym:"+(s.logKey||s.name);
-function prevRec(s){ S.prev = S.prev||{}; const k=gymKey(s); if(!(k in S.prev)) S.prev[k]=store.get(k); return S.prev[k]; }
+/* The last normal session for an exercise. A comeback session keeps the normal one underneath as .base. */
+function prevRec(s){ S.prev = S.prev||{}; const k=gymKey(s); if(!(k in S.prev)){ const r=store.get(k); S.prev[k]= r&&r.cb ? (r.base||null) : r; } return S.prev[k]; }
 function prevSet(s){ const pv=prevRec(s); if(!pv||!Array.isArray(pv.sets)) return null; return pv.sets[s.logIdx ?? S.set-1] || pv.sets.filter(Boolean).slice(-1)[0] || null; }
 function defaultLb(s){ if(!s.weighted) return null;
   const today=(S.disp||{})[s.logKey||s.name], idx=(s.logIdx ?? S.set-1)-1;   // carry forward the weight used on the set just done
   if(today && idx>=0 && String(today[idx]||"").includes("×")) return parseFloat(today[idx]);
-  const x=prevSet(s); return x && x.lb!=null ? x.lb : null; }
+  const x=prevSet(s); if(!x || x.lb==null) return null;
+  return S.cb ? Math.round(x.lb*(S.cb===1?.7:.85)/2.5)*2.5 : x.lb; }
 function saveGymSet(s, idx, lb, reps){
   const k=gymKey(s), today=isoDay(new Date()); snapKey(k); let r=store.get(k);
-  if(!r || r.date!==today || !Array.isArray(r.sets)) r={date:today, sets:[]};
+  if(!r || r.date!==today || !Array.isArray(r.sets)){ const old=r; r={date:today, sets:[]}; if(S.cb){ r.cb=S.cb; r.base = old&&old.cb ? (old.base||null) : (old||null); } }
   r.sets[idx]={lb, reps}; store.set(k, r);
 }
 function bumpLb(d){ const i=document.getElementById("lbIn"); const v=parseFloat(i&&i.value); S.lb=Math.max(0,(isNaN(v)?0:v)+d); if(i) i.value=S.lb; }
@@ -1410,11 +1459,11 @@ function weightRow(s){
 function weightCompact(s){
   const pv=prevRec(s), top=+((String(s.target).match(/(\d+)\D*$/)||[])[1]||0), sets=pv&&Array.isArray(pv.sets)?pv.sets.filter(Boolean):[];
   const allTop = S.set===1 && top && sets.length && sets.every(x=>+x.reps>=top);
-  const tip = S.set>1 ? "" : allTop ? (s.assist ? "Top of the range every set last time. Lower the help by 5 lb." : "Top of the range every set last time. Add 5 lb.") : !sets.length ? "First time: pick a weight where the last 2 reps are hard." : "";
+  const tip = S.cb ? (S.set===1 ? CB_TXT[S.cb] : "") : S.set>1 ? "" : allTop ? (s.assist ? "Top of the range every set last time. Lower the help by 5 lb." : "Top of the range every set last time. Add 5 lb.") : !sets.length ? "First time: pick a weight where the last 2 reps are hard." : "";
   return `<div class="wtc"><div class="lbl"><b>${s.assist?"Assistance":"Weight"}</b><span>${s.perDb?"Each dumbbell, lb":"Pounds"}</span></div>
     <div class="mini"><button onclick="bumpLb(-5)" aria-label="5 pounds less">−</button>
       <input id="lbIn" type="number" inputmode="decimal" step="2.5" min="0" value="${S.lb!=null?S.lb:""}" placeholder="–" aria-label="Weight in pounds" onchange="S.lb=parseFloat(this.value)">
-      <button onclick="bumpLb(5)" aria-label="5 pounds more">+</button></div></div>${tip?`<p class="small ${allTop?"tip":"muted"}">${tip}</p>`:""}`;
+      <button onclick="bumpLb(5)" aria-label="5 pounds more">+</button></div></div>${tip?`<p class="small ${allTop||S.cb?"tip":"muted"}">${tip}</p>`:""}`;
 }
 function defaultReps(s){
   if(s.weighted){ const x=prevSet(s); if(x && x.reps!=null && !isNaN(+x.reps)) return +x.reps; const m=String(s.target||"").match(/\d+/); return m?+m[0]:10; }
@@ -1519,6 +1568,7 @@ function draw(){
       return `<div class="sr ${st}"><span class="n">${k+1}</span><span class="pv">${esc(String(prevOf(k)))}</span><span class="rp">${rp}</span><span class="ck">${st==="done"?ck:""}</span></div>`; }).join("");
     metric = `<div class="sets" aria-label="Sets"><div class="sh"><span>Set</span><span>Previous</span><span>Reps</span><span></span></div>${rows}</div>`;
     if(s.weighted) metric = weightCompact(s) + metric;
+    else if(S.cb && S.set===1) metric = `<p class="small tip">${CB_TXT[S.cb]}</p>` + metric;
     else if(S.set===1 && HARDER[s.name] && Array.isArray(pvb)){
       const top=+((String(s.target).match(/(\d+)\D*$/)||[])[1]||0), done=pvb.filter(x=>x!=null&&x!=="");
       if(top && done.length>=totN && done.every(x=>+x>=top)) metric = `<p class="small tip">You hit ${top}+ on every set last time. ${HARDER[s.name]}</p>` + metric;
@@ -1593,14 +1643,14 @@ function finish(){
     return;
   }
   Object.keys(S.logs).forEach(k=>snapKey("log:"+k)); ["lastDay","lastDone","bests"].forEach(snapKey);
-  Object.entries(S.logs).forEach(([k,v])=>store.set("log:"+k, v));
+  if(!S.cb) Object.entries(S.logs).forEach(([k,v])=>store.set("log:"+k, v));
   const date = new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
   if(ORDER.includes(S.day.slice(0,2))) store.set("lastDay", S.day.slice(0,2));
   store.set("lastDone", {day: S.day==="M"?"Minimum":S.day, date});
   const dates = new Set(store.get("doneDates")||[]); dates.add(isoDay(new Date())); store.set("doneDates", [...dates].slice(-60));
   const mins = Math.max(1, Math.round((Date.now()-S.t0)/60000));
   const totalReps = Object.values(S.logs).flat().filter(Boolean).reduce((a,b)=>a+ +b,0);
-  const hist = getHistory(); hist.push({id:Date.now(), date: isoDay(new Date()), day: S.day, mins, reps: totalReps, undo:S.snap}); store.set("history", hist.slice(-200));
+  const hist = getHistory(); hist.push({id:Date.now(), date: isoDay(new Date()), day: S.day, mins, reps: totalReps, undo:S.snap, ...(S.cb?{cb:S.cb}:{})}); store.set("history", hist.slice(-200));
   /* personal bests: heaviest weight for gym lifts, most reps in one set for bodyweight */
   const bests = store.get("bests")||{}, newPB = new Set();
   Object.entries(S.logs).forEach(([k,v])=>{
@@ -1611,13 +1661,13 @@ function finish(){
     if(lb!=null){ if(was&&was.lb!=null&&lb>was.lb) newPB.add(k); if(!was||was.lb==null||lb>was.lb) bests[k]={lb}; }
     else if(reps>0){ if(was&&was.reps!=null&&reps>was.reps) newPB.add(k); if(!was||was.reps==null||reps>was.reps) bests[k]={reps}; }
   });
-  store.set("bests", bests);
+  if(S.cb) newPB.clear(); else store.set("bests", bests);   // comeback days are deliberately light: no records either way
   const rows = Object.entries(S.logs).map(([k,v])=>`<div><span>${esc(k)}${newPB.has(k)?'<i class="pb">PR</i>':""}</span><span>${((S.disp&&S.disp[k])||v).filter(Boolean).map(x=>esc(String(x).replace("×"," × "))).join(", ")}</span></div>`).join("");
   const nEx = Object.keys(S.logs).length || new Set(S.steps.filter(x=>x.kind==="work"&&!x.isRest).map(x=>x.logKey||x.name)).size;
   pick = suggested();
   $(`
    <div class="done-hero"><div class="done-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="eyebrow">Workout complete</p><h1>${esc(dayTitle(S.day))}</h1>
-     <p class="muted">${newPB.size ? `${newPB.size} personal record${newPB.size>1?"s":""}. ` : ""}${S.day==="M" ? "Short sessions still count toward your week." : `Next time: ${esc(PLAN[pick].title)}, ${esc(PLAN[pick].focus.toLowerCase())}.`}</p></div>
+     <p class="muted">${newPB.size ? `${newPB.size} personal record${newPB.size>1?"s":""}. ` : ""}${S.day==="M" ? "Short sessions still count toward your week." : `${S.cb===1?"Easy day done: next session ramps up a little. ":S.cb===2?"Ramp-up done: you're back to the full plan next time. ":""}Next time: ${esc(PLAN[pick].title)}, ${esc(PLAN[pick].focus.toLowerCase())}.`}</p></div>
    ${weekStrip()}
    ${goalLine()}
    <div class="stats">
