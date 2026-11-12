@@ -235,6 +235,9 @@ details.guide .inner b{color:var(--ink);font-weight:600}
 .sets .sr .ck{width:26px;height:26px;border-radius:8px;background:var(--surface-3);display:grid;place-items:center;justify-self:end}
 .sets .sr.done .ck{background:var(--phase);color:var(--accent-ink)}
 .sets .sr.done .rp{color:var(--ink)}
+.sets .sr.done[role=button]{cursor:pointer}
+.sets .sr.done[role=button]:active{background:var(--surface-2)}
+.edithint{margin-top:-4px}
 .sets .sr.now{background:var(--surface-2)}
 .sets .sr.now .n{color:var(--phase)}
 .sets .sr.now .ck{box-shadow:inset 0 0 0 1.5px var(--phase);background:none}
@@ -969,7 +972,7 @@ const COOL_ALL = [
 const COOL_A = {name:"Doorway chest stretch", secs:40, cue:"Forearm on a door frame, step through gently. Switch sides halfway."};
 const COOL_B = {name:"Lat stretch", secs:40, cue:"Hold the bar or a door frame and sink your hips back. Feel it along your sides.", q:"lat stretch door frame"};
 
-let S = {day:null, steps:[], i:0, set:1, phase:"work", left:0, running:false, logs:{}, t:null};
+let S = {day:null, steps:[], i:0, set:1, phase:"work", left:0, running:false, logs:{}, got:{}, t:null};
 let wakeLock = null, actx = null;
 
 const store = {
@@ -1122,7 +1125,7 @@ function logRun(type){
 }
 function startRun(type){
   const p=runPlan(runWeek(),type);
-  S = {day:"R", runType:type, runTitle:p.title, runMins:p.mins, steps:p.steps, i:0, set:1, phase:"work", left:0, total:0, running:false, logs:{}, t:null, reps:0, t0:Date.now()};
+  S = {day:"R", runType:type, runTitle:p.title, runMins:p.mins, steps:p.steps, i:0, set:1, phase:"work", left:0, total:0, running:false, logs:{}, got:{}, t:null, reps:0, t0:Date.now()};
   try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
   if(navigator.wakeLock){ navigator.wakeLock.request("screen").then(w=>wakeLock=w).catch(()=>{}); }
   enter();
@@ -1414,18 +1417,30 @@ function home(){
 /* Before a workout first changes a saved value, remember what it was, so removing the workout can put it back. */
 function snapKey(k){ S.snap=S.snap||{}; if(!(k in S.snap)) S.snap[k]=store.get(k); }
 function start(){
-  S = {day:curId(), cb:cbLevel(), prev:{}, disp:{}, lb:null, steps:buildSteps(curId()), i:0, set:1, phase:"work", left:0, total:0, running:false, logs:{}, t:null, reps:0, t0:Date.now(), snap:{}};
+  S = {day:curId(), cb:cbLevel(), prev:{}, disp:{}, lb:null, steps:buildSteps(curId()), i:0, set:1, phase:"work", left:0, total:0, running:false, logs:{}, got:{}, t:null, reps:0, t0:Date.now(), snap:{}};
   try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
   if(navigator.wakeLock){ navigator.wakeLock.request("screen").then(w=>wakeLock=w).catch(()=>{}); }
   scrollTo(0,0); enter();
 }
 function cur(){return S.steps[S.i];}
+/* Which sets of each step are logged this session, so Previous and Skip never lose them. */
+const gotOf = i => { S.got = S.got || {}; return (S.got[i] = S.got[i] || []); };
+const isTable = s => !s.secs && !s.timed && !s.noLog && s.logIdx==null && (s.rounds||s.sets)>=2 && (s.rounds||s.sets)<=8;
+/* What was logged for this set earlier in this workout, if anything. */
+function loggedNow(s){
+  if(!gotOf(S.i)[S.set-1]) return null;
+  const key=s.logKey||s.name, idx=s.logIdx ?? S.set-1;
+  if(s.weighted){ const v=String(((S.disp||{})[key]||[])[idx]||""); if(!v) return null; return v.includes("×") ? {lb:parseFloat(v), reps:+v.split("×")[1]} : {lb:null, reps:+v}; }
+  const v=((S.logs||{})[key]||[])[idx]; return v!=null && v!=="" ? {reps:+v} : null;
+}
+const firstOpen = (s,i) => { const g=gotOf(i), n=s.sets||1; for(let k=0;k<n;k++) if(!g[k]) return k+1; return 0; };
 /* Gym weights: each exercise keeps its most recent session, saved set by set. */
 const gymKey = s => "gym:"+(s.logKey||s.name);
 /* The last normal session for an exercise. A comeback session keeps the normal one underneath as .base. */
 function prevRec(s){ S.prev = S.prev||{}; const k=gymKey(s); if(!(k in S.prev)){ const r=store.get(k); S.prev[k]= r&&r.cb ? (r.base||null) : r; } return S.prev[k]; }
 function prevSet(s){ const pv=prevRec(s); if(!pv||!Array.isArray(pv.sets)) return null; return pv.sets[s.logIdx ?? S.set-1] || pv.sets.filter(Boolean).slice(-1)[0] || null; }
 function defaultLb(s){ if(!s.weighted) return null;
+  const was=loggedNow(s); if(was) return was.lb;
   const today=(S.disp||{})[s.logKey||s.name], idx=(s.logIdx ?? S.set-1)-1;   // carry forward the weight used on the set just done
   if(today && idx>=0 && String(today[idx]||"").includes("×")) return parseFloat(today[idx]);
   const x=prevSet(s); if(!x || x.lb==null) return null;
@@ -1466,6 +1481,7 @@ function weightCompact(s){
       <button onclick="bumpLb(5)" aria-label="5 pounds more">+</button></div></div>${tip?`<p class="small ${allTop||S.cb?"tip":"muted"}">${tip}</p>`:""}`;
 }
 function defaultReps(s){
+  const was=loggedNow(s); if(was && !isNaN(was.reps)) return was.reps;
   if(s.weighted){ const x=prevSet(s); if(x && x.reps!=null && !isNaN(+x.reps)) return +x.reps; const m=String(s.target||"").match(/\d+/); return m?+m[0]:10; }
   const prev = store.get("log:"+(s.logKey||s.name)), idx = s.logIdx ?? S.set-1;
   if(prev && prev[idx]) return +prev[idx];
@@ -1477,7 +1493,8 @@ function defaultReps(s){
 const timed = () => S.day==="R";
 const durTxt = secs => secs>=60 ? (secs%60 ? `${Math.floor(secs/60)}:${String(secs%60).padStart(2,"0")} min` : `${secs/60} min`) : `${secs} sec`;
 function enter(){
-  const s = cur(); S.set = 1; S.phase = "work"; stopTimer();
+  const s = cur(), open = firstOpen(s, S.i); S.phase = "work"; stopTimer();
+  S.set = open || (isTable(s) ? (s.sets||1)+1 : (s.sets||1));   // pick up where you left off; all done shows the finished table
   S.left = S.total = s.secs || s.timed || 0; S.reps = defaultReps(s); S.lb = defaultLb(s);
   if(s.secs && timed()) runTimer();
   draw(); scrollTo(0,0);
@@ -1520,9 +1537,13 @@ function finishSet(){
     const key = s.logKey||s.name; (S.disp[key] = S.disp[key]||[])[idx] = S.lb!=null ? `${S.lb}×${S.reps}` : `${S.reps}`;
   }
   if(!s.timed && !s.noLog){ const key = s.logKey||s.name; (S.logs[key] = S.logs[key]||[])[s.logIdx ?? S.set-1] = String(S.reps); }
-  if(S.set >= s.sets){ next(); return; }
-  S.set++; S.phase = "work"; S.reps = defaultReps(s); S.lb = defaultLb(s); draw();
+  gotOf(S.i)[S.set-1] = true;
+  const open = firstOpen(s, S.i);
+  if(!open){ next(); return; }
+  S.set = open; S.phase = "work"; S.reps = defaultReps(s); S.lb = defaultLb(s); draw();
 }
+/* Tap a logged set to change it. */
+function editSet(k){ const s=cur(); if(!gotOf(S.i)[k]) return; S.set=k+1; S.reps=defaultReps(s); S.lb=defaultLb(s); draw(); }
 function next(){ if(S.i < S.steps.length-1){ S.i++; enter(); } else finish(); }
 function back(){ if(S.i>0){ S.i--; enter(); } }
 
@@ -1563,17 +1584,20 @@ function draw(){
     const prevOf=k=> s.weighted ? (pv&&Array.isArray(pv.sets)&&pv.sets[k] ? fmtSet(pv.sets[k]).replace("×"," × ") : "—") : (Array.isArray(pvb)&&pvb[k]!=null&&pvb[k]!=="" ? pvb[k] : "—");
     const doneOf=k=> s.weighted ? String(((S.disp[key]||[])[k])||"").replace("×"," × ") : ((S.logs[key]||[])[k]||"");
     const ck='<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    const rows=Array.from({length:totN},(_,k)=>{ const st=k<S.set-1?"done":k===S.set-1?"now":"next";
+    const got=gotOf(S.i), allDone=S.set>totN;
+    const rows=Array.from({length:totN},(_,k)=>{ const st=k===S.set-1?"now":got[k]?"done":"next";
       const rp = st==="done" ? esc(doneOf(k)) : st==="now" ? `<span class="mini"><button onclick="bump(-1)" aria-label="One fewer rep">−</button><output id="repsOut" aria-live="polite">${S.reps}</output><button onclick="bump(1)" aria-label="One more rep">+</button></span>` : "";
-      return `<div class="sr ${st}"><span class="n">${k+1}</span><span class="pv">${esc(String(prevOf(k)))}</span><span class="rp">${rp}</span><span class="ck">${st==="done"?ck:""}</span></div>`; }).join("");
-    metric = `<div class="sets" aria-label="Sets"><div class="sh"><span>Set</span><span>Previous</span><span>Reps</span><span></span></div>${rows}</div>`;
-    if(s.weighted) metric = weightCompact(s) + metric;
+      return `<div class="sr ${st}"${st==="done"?` role="button" tabindex="0" aria-label="Change set ${k+1}" onclick="editSet(${k})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();editSet(${k})}"`:""}><span class="n">${k+1}</span><span class="pv">${esc(String(prevOf(k)))}</span><span class="rp">${rp}</span><span class="ck">${st==="done"?ck:""}</span></div>`; }).join("");
+    metric = `<div class="sets" aria-label="Sets"><div class="sh"><span>Set</span><span>Previous</span><span>Reps</span><span></span></div>${rows}</div>${got.some(Boolean)?`<p class="small muted edithint">${allDone?"All sets logged. ":""}Tap a logged set to change it.</p>`:""}`;
+    if(s.weighted && !allDone) metric = weightCompact(s) + metric;
+    else if(s.weighted){}
     else if(S.cb && S.set===1) metric = `<p class="small tip">${CB_TXT[S.cb]}</p>` + metric;
     else if(S.set===1 && HARDER[s.name] && Array.isArray(pvb)){
       const top=+((String(s.target).match(/(\d+)\D*$/)||[])[1]||0), done=pvb.filter(x=>x!=null&&x!=="");
       if(top && done.length>=totN && done.every(x=>+x>=top)) metric = `<p class="small tip">You hit ${top}+ on every set last time. ${HARDER[s.name]}</p>` + metric;
     }
-    dock = `<button class="btn primary" onclick="finishSet()">Log set ${S.set}</button>`;
+    dock = allDone ? `<button class="btn primary" onclick="next()">${S.i < S.steps.length-1 ? "Next" : "Finish"}</button>`
+      : `<button class="btn primary" onclick="finishSet()">${got[S.set-1]?`Save set ${S.set}`:`Log set ${S.set}`}</button>`;
   } else {
     metric = `<div class="metric">
        <div class="setcol"><span class="unit">${unit[0].toUpperCase()+unit.slice(1)}</span><span class="huge">${curN}<span class="unit"> / ${totN}</span></span>${dots(curN-1,totN)}</div>
@@ -1584,7 +1608,7 @@ function draw(){
     dock = `<button class="btn primary" onclick="finishSet()">${s.noLog?"Round done":"Log set"}</button>`;
   }
   $(`
-   <div class="bars" aria-hidden="true">${S.steps.map((x,k)=>`<i class="${k<S.i?"done":k===S.i?"now":""}"><b${k===S.i?` style="width:${s.sets?((S.set-1+(S.phase==="rest"?1:0))/s.sets)*100:0}%"`:""}></b></i>`).join("")}</div>
+   <div class="bars" aria-hidden="true">${S.steps.map((x,k)=>`<i class="${k<S.i?"done":k===S.i?"now":""}"><b${k===S.i?` style="width:${s.sets?Math.min(1,gotOf(S.i).filter(Boolean).length/s.sets)*100:0}%"`:""}></b></i>`).join("")}</div>
    <div class="playtop">
      <button class="close" onclick="askEnd()" aria-label="End workout">
        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
