@@ -160,6 +160,30 @@ details.grpd .row canvas{background:var(--surface-2)}
 .badge-l.q{color:var(--warm)}
 .badge-l.r{color:var(--run)}
 .badge-l.g{color:var(--ink)}
+/* workouts-done calendar */
+.cal{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:14px 12px 12px}
+.calhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px 10px}
+.calhead b{font-size:1.0625rem;letter-spacing:-.01em}
+.calhead .wkctl{display:flex;align-items:center;gap:6px}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.calgrid .dow{font-size:.6875rem;font-weight:600;color:var(--faint);text-align:center;padding-bottom:2px;text-transform:uppercase;letter-spacing:.04em}
+.cd{min-height:58px;border-radius:10px;background:var(--surface-2);border:1px solid transparent;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit;color:var(--muted);min-width:0}
+.cd.blank{background:none}
+.cd.future{opacity:.4}
+.cd .dn{font-size:.75rem;font-variant-numeric:tabular-nums;line-height:1.2}
+.cd.has{cursor:pointer;color:var(--ink)}
+.cd.today{border-color:var(--ink)}
+.cd.sel{background:var(--accent-soft);border-color:var(--accent)}
+.cd i{font-style:normal;font-size:.625rem;font-weight:700;line-height:1;padding:3px 0;border-radius:5px;width:100%;max-width:30px;text-align:center;background:var(--accent);color:var(--accent-ink)}
+.cd i.g{background:var(--ink);color:var(--bg)}
+.cd i.q{background:var(--warm);color:var(--accent-ink)}
+.cd i.r{background:var(--run);color:var(--accent-ink)}
+.cd i.more{background:none;color:var(--muted);padding:0}
+.calkey{display:flex;flex-wrap:wrap;gap:6px 12px;padding:10px 2px 0;font-size:.75rem;color:var(--muted)}
+.calkey span{display:flex;align-items:center;gap:5px}
+.calkey span::before{content:"";width:9px;height:9px;border-radius:3px;background:var(--k)}
+.calday{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.calday p{display:flex;justify-content:space-between;gap:10px;font-size:.875rem}
 .rm{background:none;border:0;color:var(--danger);font-weight:600;font-size:.8125rem;padding:6px 0 0;min-height:32px;cursor:pointer}
 .sheet .btn.btn-remove{background:var(--surface-2);color:var(--danger)}
 .morebtn{background:none;border:0;color:var(--accent);font-weight:600;padding:12px 0;cursor:pointer;align-self:flex-start;font-size:.9375rem}
@@ -1153,6 +1177,35 @@ function askRemove(idx){
   document.body.appendChild(el); el.querySelector("[data-a=keep]").focus();
 }
 let showAll = false;
+/* ---------- workouts done: a month calendar of every session ---------- */
+let calMonth = null, calSel = null;   // calMonth "YYYY-MM"; calSel the tapped day
+const calCls = d => d==="M" ? "q" : d==="R" ? "r" : /^L/.test(d) ? "g" : "";
+function calShift(n){ const [y,m]=calMonth.split("-").map(Number), d=new Date(y,m-1+n,1); calMonth=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); calSel=null; home(); }
+function calPick(k){ calSel = calSel===k ? null : k; home(); }
+function calendarBlock(){
+  const h=getHistory(), now=new Date(), today=isoDay(now), thisMonth=today.slice(0,7);
+  if(!calMonth) calMonth=thisMonth;
+  const first=h.length ? h.map(e=>e.date).sort()[0].slice(0,7) : thisMonth;
+  const [y,m]=calMonth.split("-").map(Number), days=new Date(y,m,0).getDate(), lead=(new Date(y,m-1,1).getDay()+6)%7;
+  const by={}; h.forEach(e=>{ if(e.date.startsWith(calMonth)) (by[e.date]=by[e.date]||[]).push(e); });
+  const lifts=Object.values(by).flat().filter(e=>e.day!=="R").length, runs=Object.values(by).flat().length-lifts;
+  const label=new Date(y,m-1,1).toLocaleDateString(undefined,{month:"long",year:"numeric"});
+  let cells=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<span class="dow" aria-hidden="true">${d[0]}</span>`).join("")+`<span class="cd blank"></span>`.repeat(lead);
+  for(let d=1; d<=days; d++){
+    const k=calMonth+"-"+String(d).padStart(2,"0"), list=by[k]||[], cls=["cd"];
+    if(k===today) cls.push("today"); if(k>today) cls.push("future"); if(list.length) cls.push("has"); if(k===calSel) cls.push("sel");
+    const tags=list.slice(0,2).map(e=>`<i class="${calCls(e.day)}">${e.day==="R"?"Run":letterOf(e.day)}</i>`).join("")+(list.length>2?`<i class="more">+${list.length-2}</i>`:"");
+    const aria=`${toDate(k).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}: ${list.length?list.map(histName).join(", "):"no workout"}`;
+    cells += list.length ? `<button class="${cls.join(" ")}" onclick="calPick('${k}')" aria-pressed="${k===calSel}" aria-label="${esc(aria)}"><span class="dn">${d}</span>${tags}</button>`
+                         : `<span class="${cls.join(" ")}" aria-label="${esc(aria)}" role="img"><span class="dn">${d}</span></span>`;
+  }
+  const sel=calSel&&by[calSel];
+  const detail=sel?`<div class="calday" aria-live="polite"><b class="small">${esc(toDate(calSel).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</b>${sel.map(e=>`<p><span>${esc(histName(e))}</span><span class="muted">${e.mins?e.mins+" min":""}${e.reps?` · ${e.reps} reps`:""}</span></p>`).join("")}</div>`:"";
+  const key=[["var(--accent)","Upper"],["var(--ink)","Lower"],["var(--warm)","Quick"],["var(--run)","Run"]].map(([c,n])=>`<span style="--k:${c}">${n}</span>`).join("");
+  return `<div class="section"><div class="sechead"><h3>Workouts done</h3><span class="muted small">${lifts} ${lifts===1?"workout":"workouts"}${runs?`, ${runs} ${runs===1?"run":"runs"}`:""} this month</span></div>
+    <div class="cal"><div class="calhead"><b>${esc(label)}</b><span class="wkctl"><button onclick="calShift(-1)" aria-label="Previous month" ${calMonth<=first?"disabled":""}>‹</button><button onclick="calShift(1)" aria-label="Next month" ${calMonth>=thisMonth?"disabled":""}>›</button></span></div>
+      <div class="calgrid">${cells}</div>${detail}<div class="calkey">${key}</div></div></div>`;
+}
 function historyBlock(){
   const all = getHistory(), h = all.map((e,i)=>({...e,_i:i})).reverse(), today = isoDay(new Date());
   if(!h.length) return `<div class="section"><h3>History</h3><p class="muted small">Finish a workout and it shows up here with the date and which day you did.</p></div>`;
@@ -1406,6 +1459,7 @@ function home(){
      <p class="grp">${pick==="M"?"Circuit, 3 rounds":"Workout"}</p>${work.map((x,k)=>(x.st&&x.st!==(work[k-1]||{}).st?`<p class="station">${esc(x.st)}</p>`:"")+row(x)).join("")}
      ${grp("Cool-down", steps.filter(s=>s.kind==="cool"))}</div>
    ${planGuide()}
+   ${calendarBlock()}
    ${historyBlock()}
    <div class="dock"><div class="dock-in"><button class="btn primary" onclick="start()">Start ${pick==="M"?"quick circuit":PLAN[pick].title}</button></div></div>`);
   paintThumbs();
