@@ -182,6 +182,14 @@ details.grpd .row canvas{background:var(--surface-2)}
 .calkey{display:flex;flex-wrap:wrap;gap:6px 12px;padding:10px 2px 0;font-size:.75rem;color:var(--muted)}
 .calkey span{display:flex;align-items:center;gap:5px}
 .calkey span::before{content:"";width:9px;height:9px;border-radius:3px;background:var(--k)}
+.cd i.plan{background:none;box-shadow:inset 0 0 0 1px var(--surface-3);color:var(--muted)}
+.cd.rest .dn{color:var(--faint)}
+.wb .calgrid{margin-top:4px}
+.wb .cd{min-height:50px}
+.wb .cd.future{opacity:.8}
+.wb .cd.rest::after{content:"rest";font-size:.5625rem;color:var(--faint);text-transform:uppercase;letter-spacing:.04em}
+.wbnote{font-size:.8125rem;color:var(--muted)}
+.wbnote b{color:var(--ink)}
 .calday{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
 .calday p{display:flex;justify-content:space-between;gap:10px;font-size:.875rem}
 .rm{background:none;border:0;color:var(--danger);font-weight:600;font-size:.8125rem;padding:6px 0 0;min-height:32px;cursor:pointer}
@@ -375,6 +383,8 @@ const ANIM_BY_NAME = {
   "Push-ups":"pushup","Goblet squat":"goblet","Dumbbell shoulder press":"press","Bulgarian split squat":"bulgarian",
   "Diamond push-ups":"pushup","Burpees":"burpee","Pull-ups":"pullup","One-arm dumbbell row":"row","Chin-ups":"pullup",
   "Dumbbell Romanian deadlift":"rdl","Hanging knee raises":"kneeRaise","Plank":"plank","Dumbbell lateral raise":"lateral","Mountain climbers":"climber","Quick circuit":"circuit","Rest":"rest","Incline walk":"walk","Leg press":"legPress","Barbell Romanian deadlift":"rdl","Walking lunges":"lungeAlt","Leg extension":"legExt","Leg curl":"legCurl","Standing calf raise":"calf","Cable crunch":"cableCrunch","Seated dumbbell shoulder press":"seatedPress","Assisted dip":"dip","EZ-bar curl":"curlBar","Rope pushdown":"pushdown","Cable lateral raise":"cableLateral","Incline dumbbell curl":"inclineCurl","Overhead cable extension":"overheadExt","Hammer curl":"curl","Easy jog":"run","Easy run":"run","Long easy run":"run","Warm-up jog":"run","Cool-down jog":"run","Comfortably hard":"run","Fast stride":"sprint","Walk":"walk",
+  "Treadmill run":"sprint","Treadmill walk":"walk","Incline treadmill walk":"walk","High knees":"run","Stair walk":"walk",
+  "Vibration plate warm-up":"plateStand","Vibration plate cool-down":"plateStand","Plate squat hold":"plateSquat","Plate calf raises":"plateCalf","Plate plank":"platePlank",
   "Doorway chest stretch":"chest","Lat stretch":"lat","Hamstring stretch":"hamstring","Hip flexor stretch":"hipFlexor",
   "Standing quad stretch":"quad","Child's pose":"child",
 };
@@ -561,6 +571,10 @@ function drawProps(c,pr,P,COL){
     c.strokeStyle=COL.propHi; c.lineWidth=w*.3; c.beginPath(); c.moveTo(x1,y1-w*.25); c.lineTo(x2,y2-w*.25); c.stroke(); }); }
   if(pr.cable){ c.strokeStyle=COL.metalHi; c.lineWidth=1.3; c.beginPath(); c.moveTo(pr.cable[0],pr.cable[1]); c.lineTo(P.w[0],P.w[1]); c.stroke();
     c.fillStyle=COL.metalLo; c.beginPath(); c.arc(pr.cable[0],pr.cable[1],6,0,Math.PI*2); c.fill(); c.fillStyle=COL.metalHi; c.beginPath(); c.arc(pr.cable[0],pr.cable[1],2,0,Math.PI*2); c.fill(); }
+  if(pr.vplate){ const [x1,x2]=pr.vplate;   // vibration plate: low platform with a grippy top
+    c.fillStyle=COL.prop; c.beginPath(); c.roundRect(x1,172,x2-x1,11,4); c.fill();
+    const g=c.createLinearGradient(0,168,0,174); g.addColorStop(0,COL.propHi); g.addColorStop(1,COL.prop); c.fillStyle=g; c.beginPath(); c.roundRect(x1+4,168.5,x2-x1-8,5,2.5); c.fill();
+    c.fillStyle=COL.metalLo; c.fillRect(x1+8,181,6,2); c.fillRect(x2-14,181,6,2); }
   if(pr.plate){ const dx=P.f[0]-P.k[0], dy=P.f[1]-P.k[1], L=Math.hypot(dx,dy)||1, ux=dx/L, uy=dy/L, nx=-uy, ny=ux, cx=P.f[0]+ux*6, cy=P.f[1]+uy*6;
     c.save(); c.translate(cx,cy); c.rotate(Math.atan2(ny,nx)); const g=c.createLinearGradient(0,-4,0,4); g.addColorStop(0,COL.metalHi); g.addColorStop(1,COL.metalLo);
     c.fillStyle=g; c.beginPath(); c.roundRect(-26,-4,52,8,3); c.fill(); c.restore(); }
@@ -657,6 +671,7 @@ function boundsFor(name){
     if(pr.pads) pr.pads.forEach(l=>{ add(l[0],l[1]); add(l[2],l[3]); });
     if(pr.plate) poses.forEach(q=>{ add(q.f[0]+28,q.f[1]-28); add(q.f[0]-28,q.f[1]+28); });
     if(pr.chair){ add(pr.chair[0],pr.chair[2]); add(pr.chair[1],pr.chair[2]); }
+    if(pr.vplate){ add(pr.vplate[0],168); add(pr.vplate[1],183); }
     if(pr.wall!=null) add(pr.wall-10,100);
     if(pr.door!=null) add(pr.door-4,100);
   }
@@ -763,6 +778,15 @@ const ANIM = {
        return [70+dx+u*72, 175-14*Math.sin(Math.PI*u)]; };
      const ph=t*Math.PI*2, sh=[190,127], th=-10*D2R, p=[sh[0]-Math.cos(th)*50, sh[1]-Math.sin(th)*50];
      return Q({p, sp:-10, hd:-8, f:foot(ph,0), f2:foot(ph+Math.PI,-5), w:[190,177], w2:[186,177]}); }},
+  plateStand:{ms:900, props:{vplate:[110,190]}, keys:[Q({p:[150,90], sp:-90, hd:-90, f:[155,169], f2:[147,169], w:{a:[93,96]}, w2:{a:[87,92]}}),
+     Q({p:[150,91.2], sp:-90, hd:-89, f:[155,169], f2:[147,169], w:{a:[93,96]}, w2:{a:[87,92]}})]},
+  plateSquat:{ms:1000, props:{vplate:[110,190]}, keys:[Q({p:[126,134], sp:-56, hd:-70, f:[157,169], f2:[150,169], w:{a:[-4,-2]}, w2:{a:[0,2]}}),
+     Q({p:[126,135.4], sp:-56, hd:-70, f:[157,169], f2:[150,169], w:{a:[-4,-2]}, w2:{a:[0,2]}})]},
+  plateCalf:{ms:1200, props:{vplate:[110,190]}, keys:[Q({p:[150,89], sp:-90, hd:-90, f:[153,169], f2:[146,169], w:{a:[93,96]}, w2:{a:[87,92]}}),
+     Q({p:[150,82], sp:-90, hd:-90, f:{a:[92,92]}, f2:{a:[88,88]}, w:{a:[93,96]}, w2:{a:[87,92]}, ft:[38,38]})]},
+  platePlank:{ms:900, props:{vplate:[192,250]}, keys:[
+     Q({p:[147,154], sp:-15, hd:-10, f:[70,175], f2:[65,175], w:[221,168], w2:[217,168]}),
+     Q({p:[147,152.8], sp:-14.6, hd:-9.6, f:[70,175], f2:[65,175], w:[221,168], w2:[217,168]})]},
   rest:{ms:3000, hold:.2, keys:[STAND({}), STAND({p:[150,95.6], sp:-90.6, hd:-89, w:{a:[92,94]}})]},
   run:{ms:720, fn:t=>gait(t,30,75,6,42,80)},
   sprint:{ms:500, fn:t=>gait(t,40,100,10,55,88)},
@@ -886,15 +910,37 @@ const HANG_STEP = {name:"Dead hang", secs:30, cue:"Hang from the bar with relaxe
    before failure, add weight or reps when every set hits the top of the range.
    Each day has a gym version (G) and a home version (H: dumbbells + pull-up bar).
    lb:true logs weight at home too; bw:true marks bodyweight moves on gym days. */
+const PLATE_CUE = "Low or medium setting. Soft knees, never locked straight, so the shaking stays in your legs and not your head.";
+const PLATE_WARM = {name:"Vibration plate warm-up", secs:120, cue:"Stand on the plate with soft knees. "+PLATE_CUE};
+const COND = {
+  G:{intervals:[["Treadmill run",30,"Fast but controlled, about 8 out of 10 effort. Hop to the side rails if you need to stop. A bike or rower works too."],["Treadmill walk",90,"Slow the belt to a brisk walk and catch your breath."]], rounds:8,
+     circuit:[{name:"Goblet squat", target:"12 reps", cue:"One dumbbell at your chest. Sit all the way down, chest up."},
+              {name:"Push-ups", target:"10–15 reps", cue:"Straight line from head to heels. Knees down for the last few if you need to."},
+              {name:"One-arm dumbbell row", target:"12 per arm", cue:"Hand and knee on a bench. Pull to your hip."},
+              {name:"Mountain climbers", target:"30 seconds", timed:30, cue:"Hands under shoulders, drive your knees in fast."}],
+     finisher:{name:"Incline treadmill walk", secs:600, cue:"About 10–12% incline, 3 mph. Don't hold the rails. Breathe through your nose."}},
+  H:{intervals:[["High knees",30,"Run in place, knees up to hip height, pump your arms."],["Rest",30,"Walk around and breathe."],["Mountain climbers",30,"Hands under shoulders, drive your knees in fast."],["Rest",30,"Walk around and breathe."],["Burpees",20,"Smooth, not sloppy. Step back instead of jumping if your form breaks."],["Rest",40,"Shake it out. Next round starts with high knees."]], rounds:3,
+     circuit:[{name:"Goblet squat", target:"15 reps", cue:"One dumbbell at your chest. Sit all the way down, chest up."},
+              {name:"Push-ups", target:"10–15 reps", cue:"Straight line from head to heels. Feet on a chair if 15 is easy."},
+              {name:"One-arm dumbbell row", target:"12 per arm", cue:"Hand and knee on a chair. Pull to your hip."},
+              {name:"Plate plank", target:"30 seconds", timed:30, cue:"Forearms on the vibration plate, feet on the floor. Squeeze glutes and abs. Low or medium setting."}],
+     plate:[{name:"Plate squat hold", secs:45, kind:"run", cue:"Half squat on the plate, arms forward. Your legs will burn. "+PLATE_CUE},
+            {name:"Plate calf raises", secs:45, kind:"run", cue:"Slow raises on the plate, pause at the top."}],
+     finisher:{name:"Stair walk", secs:600, cue:"Walk up and down the stairs, or march around the house. Indoor steps count."}},
+};
+const COND_LIST = k => COND[k].circuit.map(x=>({name:x.name, sets:3, target:x.target}));
 const PLAN = {
   U1:{title:"Upper 1", focus:"Chest, back, shoulders, arms"},
   L1:{title:"Lower 1", focus:"Quads, hamstrings, calves, abs"},
   U2:{title:"Upper 2", focus:"Back, chest, shoulders, arms"},
   L2:{title:"Lower 2", focus:"Glutes, legs, core"},
+  C:{title:"Cardio", focus:"Intervals, circuit, incline walk"},
 };
 const ORDER = ["U1","L1","U2","L2"];
 const RIR = " Stop when you have 1–2 good reps left.";
 const DAY = {
+  CG:{title:"Cardio", list:[{name:"Treadmill run", sets:8, target:"30 sec fast, 90 sec walk"}, ...COND_LIST("G"), {name:"Incline treadmill walk", sets:1, target:"10 min"}]},
+  CH:{title:"Cardio", list:[{name:"High knees", sets:3, target:"30 sec, then climbers and burpees"}, ...COND_LIST("H"), {name:"Plate squat hold", sets:1, target:"45 sec"}, {name:"Plate calf raises", sets:1, target:"45 sec"}, {name:"Stair walk", sets:1, target:"10 min"}]},
   U1G:{title:"Upper 1", list:[
     {st:"Bench + dumbbells", name:"Dumbbell bench press", sets:3, target:"8–10 reps", rest:120, perDb:true, cue:"Shoulder blades pinched together, feet flat. Lower the dumbbells to the sides of your chest over 2 seconds, press up."+RIR+""},
     {st:"Bench + dumbbells", name:"Seated dumbbell shoulder press", sets:2, target:"8–12 reps", rest:90, perDb:true, cue:"Same bench, back rest straight up. Back flat, lower to ear level and press up without clanking the dumbbells."},
@@ -1021,6 +1067,32 @@ function circuitSteps(){
   }
   return out;
 }
+/* ---------- winter break (no school Dec 21 – Jan 3) ----------
+   More free time, so: 4 lifts a week stay the base, plus 1-2 indoor cardio days (it's too cold to run outside).
+   Rest days land on the holidays. Never more than 2 lifting days in a row, so a beginner recovers. */
+const WINTER = {start:"2026-12-21", end:"2027-01-03",
+  plan:["U1","L1","C","rest","rest","U2","L2","C","U1","L1","C","rest","L2","U2"]};
+const wbIndex = (d=new Date()) => Math.round((new Date(isoDay(d)+"T12:00:00")-new Date(WINTER.start+"T12:00:00"))/864e5);
+const inWinter = (d=new Date()) => { const k=isoDay(d); return k>=WINTER.start && k<=WINTER.end; };
+const wbToday = () => inWinter() ? WINTER.plan[wbIndex()] : null;
+/* Cardio day: intervals that make you breathe hard, a short circuit, then a long easy walk.
+   Gym: treadmill. Home: high knees, climbers, burpees, stairs and the vibration plate. */
+function condSteps(gym){
+  const C=COND[gym?"G":"H"], out=[];
+  const warm = gym ? [{name:"Incline walk", secs:300, cue:"5 minutes, brisk, at an incline."}, WARM[1], WARM[2]] : [PLATE_WARM, WARM[0], WARM[1], WARM[2]];
+  warm.forEach(x=>out.push({...x, kind:"warm"}));
+  for(let r=1;r<=C.rounds;r++) C.intervals.forEach(([name,secs,cue])=>{ if(r===C.rounds && name==="Rest" && secs>=40) return;
+    out.push({name, secs, kind:"run", cue:`Round ${r} of ${C.rounds}. ${cue}`}); });
+  for(let r=1;r<=3;r++){
+    C.circuit.forEach(x=>out.push({...x, kind:"work", sets:1, round:r, rounds:3, logKey:"Cardio "+x.name.toLowerCase(), logIdx:r-1}));
+    if(r<3) out.push({name:"Rest", secs:60, kind:"work", isRest:true, cue:`Catch your breath. Round ${r+1} of 3 is next.`});
+  }
+  (C.plate||[]).forEach(x=>out.push({...x}));
+  out.push({...C.finisher, kind:"run"});
+  if(!gym) out.push({name:"Vibration plate cool-down", secs:120, kind:"cool", cue:"Stand or sit on the plate on a low setting to loosen tight legs. "+PLATE_CUE});
+  [COOL_ALL[0], COOL_ALL[1], COOL_ALL[2]].forEach(x=>out.push({...x, kind:"cool"}));
+  return out;
+}
 /* Turns a day into warm-up, work and cool-down steps. Supersets alternate A, B, rest. */
 function workSteps(id){
   const gym=isGym(id), W=y=>!y.bw && (gym || !!y.lb), out=[];
@@ -1041,7 +1113,7 @@ function workSteps(id){
    Session 1 (easy): about half the sets, ~70% of your usual weight, stop with 3-4 reps left.
    Session 2 (ramp): one set fewer on big lifts, ~85% weight, stop with 2-3 reps left. Then normal. */
 let fullToday=false;   // "do the full workout anyway"
-function liftDates(){ return [...new Set(getHistory().filter(e=>e.day!=="R").map(e=>e.date))].sort(); }
+function liftDates(){ return [...new Set(getHistory().filter(e=>e.day!=="R" && e.day[0]!=="C").map(e=>e.date))].sort(); }
 function comebackInfo(){
   const d=liftDates(), today=isoDay(new Date()), gap=(a,b)=>Math.round((toDate(b)-toDate(a))/dayMs);
   if(!d.length) return {level:1, first:true};
@@ -1051,7 +1123,7 @@ function comebackInfo(){
   const back=d.slice(start).filter(x=>x<today).length;
   return back===0 ? {level:1, first:start===0} : back===1 ? {level:2} : {level:0};
 }
-const cbLevel = () => fullToday ? 0 : comebackInfo().level;
+const cbLevel = () => fullToday || pick==="C" ? 0 : comebackInfo().level;
 const cbSets = (n,level) => level===1 ? Math.max(1,Math.ceil(n/2)) : level===2 && n>=3 ? n-1 : n;
 const cbRounds = (n,level) => level===1 ? 1 : n;
 const CB_TXT = {1:"Comeback day: about 70% of your usual weight. Stop with 3–4 reps left. Chase the pump, not the burn.",
@@ -1068,12 +1140,14 @@ function buildSteps(id){
   return cbTransform(buildSteps0(id), cbLevel());
 }
 function buildSteps0(id){
+  if(id[0]==="C") return condSteps(isGym(id));
   if(id==="M") return [...[WARM[0],WARM[1],WARM[2]].map(x=>({...x, kind:"warm"})), ...circuitSteps().filter(x=>!x.isRest), ...COOL_ALL.slice(0,3).map(x=>({...x, kind:"cool"}))];
   const gym=isGym(id), upper=id[0]==="U", pulls=/^U/.test(id) && !gym;
   const warm = [
     ...(gym ? [{name:"Incline walk", secs:180, cue:"3 minutes, brisk, at an incline. Then do one light warm-up set of your first exercise before the real sets."}] : []),
     ...(upper ? [WARM[0], WARM[3]] : [WARM[1], WARM[2], WARM[3]]),
     ...(pulls ? [HANG_STEP] : [])];
+  if(!gym && inWinter()) warm.unshift(PLATE_WARM);
   const cool = [
     ...(gym ? [{name:"Incline walk", secs:480, cue:"Optional: 8 minutes at a brisk pace burns extra calories without hurting recovery. Skip it if you're short on time."}] : []),
     ...(upper ? [COOL_A, COOL_B, COOL_ALL[3]] : COOL_ALL)];
@@ -1085,14 +1159,14 @@ const esc = s => String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt = s => (s>=60? Math.floor(s/60)+":"+String(s%60).padStart(2,"0") : s);
 
 /* ---------- start screen ---------- */
-let pick = suggested(), where = store.get("where")==="home" ? "home" : "gym";
+let pick = (wbToday() && wbToday()!=="rest") ? wbToday() : suggested(), where = store.get("where")==="home" ? "home" : "gym";
 const curId = () => pick==="M" ? "M" : pick + (where==="gym" ? "G" : "H");
-const minsFor = id => id==="M" ? 12 : isGym(id) ? 50 : 40;
+const minsFor = id => id==="M" ? 12 : id[0]==="C" ? (isGym(id) ? 50 : 45) : isGym(id) ? 50 : 40;
 function dose(s){ return s.secs ? (s.secs>=120 && s.secs%60===0 ? s.secs/60+" min" : s.secs+" sec") : s.sets+" × "+s.target; }
 function isoDay(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 /* Short badge for a logged session, plus its name for tooltips. Old-plan keys still work. */
 const LETTER_OLD = {A:"A", B:"B", M:"Q", R:"R", G1:"L", G2:"Ar"};
-const letterOf = d => /^[UL][12]/.test(d) ? d.slice(0,2) : (LETTER_OLD[d]||"·");
+const letterOf = d => /^[UL][12]/.test(d) ? d.slice(0,2) : d[0]==="C" ? "C" : (LETTER_OLD[d]||"·");
 const nameOf = d => d==="R" ? "Run" : d==="M" ? "Quick circuit" : dayTitle(d) + (/G$/.test(d) ? " (gym)" : /H$/.test(d) ? " (home)" : "");
 const histName = e => e.title || (nameOf(e.day) + (e.cb===1?", easy day":e.cb===2?", ramp-up":""));
 function getHistory(){ const h = store.get("history"); return Array.isArray(h) ? h : []; }
@@ -1179,7 +1253,7 @@ function askRemove(idx){
 let showAll = false;
 /* ---------- workouts done: a month calendar of every session ---------- */
 let calMonth = null, calSel = null;   // calMonth "YYYY-MM"; calSel the tapped day
-const calCls = d => d==="M" ? "q" : d==="R" ? "r" : /^L/.test(d) ? "g" : "";
+const calCls = d => d==="M" ? "q" : d==="R"||d[0]==="C" ? "r" : /^L/.test(d) ? "g" : "";
 function calShift(n){ const [y,m]=calMonth.split("-").map(Number), d=new Date(y,m-1+n,1); calMonth=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); calSel=null; home(); }
 function calPick(k){ calSel = calSel===k ? null : k; home(); }
 function calendarBlock(){
@@ -1201,7 +1275,7 @@ function calendarBlock(){
   }
   const sel=calSel&&by[calSel];
   const detail=sel?`<div class="calday" aria-live="polite"><b class="small">${esc(toDate(calSel).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</b>${sel.map(e=>`<p><span>${esc(histName(e))}</span><span class="muted">${e.mins?e.mins+" min":""}${e.reps?` · ${e.reps} reps`:""}</span></p>`).join("")}</div>`:"";
-  const key=[["var(--accent)","Upper"],["var(--ink)","Lower"],["var(--warm)","Quick"],["var(--run)","Run"]].map(([c,n])=>`<span style="--k:${c}">${n}</span>`).join("");
+  const key=[["var(--accent)","Upper"],["var(--ink)","Lower"],["var(--warm)","Quick"],["var(--run)","Cardio"]].map(([c,n])=>`<span style="--k:${c}">${n}</span>`).join("");
   return `<div class="section"><div class="sechead"><h3>Workouts done</h3><span class="muted small">${lifts} ${lifts===1?"workout":"workouts"}${runs?`, ${runs} ${runs===1?"run":"runs"}`:""} this month</span></div>
     <div class="cal"><div class="calhead"><b>${esc(label)}</b><span class="wkctl"><button onclick="calShift(-1)" aria-label="Previous month" ${calMonth<=first?"disabled":""}>‹</button><button onclick="calShift(1)" aria-label="Next month" ${calMonth>=thisMonth?"disabled":""}>›</button></span></div>
       <div class="calgrid">${cells}</div>${detail}<div class="calkey">${key}</div></div></div>`;
@@ -1325,6 +1399,32 @@ function runCard(){
     <p class="muted small">${w>6?"Plan finished. Repeat week 6, or sign up for a 5K.":"Only if you have energy left. Easy means you can still talk. Sore shins or knees? Skip it and walk instead."}</p>
   </section>`;
 }
+/* ---------- winter break card: today's job and the 14-day plan ---------- */
+function winterCard(){
+  if(!inWinter()) return "";
+  const i=wbIndex(), today=WINTER.plan[i], did={};
+  getHistory().forEach(e=>{ if(e.day!=="R") (did[e.date]=did[e.date]||[]).push(e.day); });
+  const doneToday=(did[isoDay(new Date())]||[]).length>0;
+  const what = today==="rest" ? "Rest day" : `Today: ${PLAN[today].title}`;
+  const why = today==="rest" ? "Recovery is when muscle grows. Walk 20–30 minutes indoors, or do 10 easy minutes on the vibration plate and stretch. Enjoy the holiday."
+    : today==="C" ? "Intervals, a short circuit and a long incline walk. Treadmill at the gym; at home it's high knees, burpees, stairs and your vibration plate."
+    : `${PLAN[today].focus}. Gym or home, both versions work.`;
+  const tag = d => d==="rest" ? "" : d==="C" ? "C" : d;
+  const cells = ["M","T","W","T","F","S","S"].map(d=>`<span class="dow" aria-hidden="true">${d}</span>`).join("") + WINTER.plan.map((d,k)=>{
+    const day=toDate(WINTER.start); day.setDate(day.getDate()+k); const key=isoDay(day), done=(did[key]||[]).length>0, cls=["cd"];
+    if(k===i) cls.push("today"); if(k>i) cls.push("future"); if(d==="rest") cls.push("rest"); if(d!=="rest") cls.push("has");
+    const lbl = `${day.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}: ${d==="rest"?"rest":PLAN[d].title}${done?", done":""}`;
+    const inner = `<span class="dn">${day.getDate()}</span>${d==="rest" ? (done?`<i class="${calCls(did[key][0])}">${letterOf(did[key][0])}</i>`:"") : `<i class="${done?calCls(d==="C"?"C":d):"plan"}">${done?"✓ ":""}${tag(d)}</i>`}`;
+    return d==="rest" ? `<span class="${cls.join(" ")}" role="img" aria-label="${esc(lbl)}">${inner}</span>`
+      : `<button class="${cls.join(" ")}" onclick="pick='${d}';home();scrollTo({top:document.querySelector('.poster').offsetTop-12,behavior:'smooth'})" aria-label="${esc(lbl)}">${inner}</button>`;
+  }).join("");
+  return `<section class="runbox wb" aria-label="Winter break plan">
+    <div class="runtop"><div><p class="kicker">Winter break · Day ${i+1} of 14</p><h3>${esc(what)}${doneToday?" · Done":""}</h3></div></div>
+    <p class="meta">${esc(why)}</p>
+    <div class="calgrid">${cells}</div>
+    <p class="wbnote"><b>U</b> upper · <b>L</b> lower · <b>C</b> cardio. Tap a day to load it. Missed one? Do it the next day and drop the next cardio day. No running outside: cardio is all indoors.</p>
+  </section>`;
+}
 /* ---------- weekly goal: forgiving, counts any session, streak is in weeks ---------- */
 let goalOpen=false;
 function weekGoal(){ const g=+store.get("weekGoal"); return g>=1&&g<=7 ? g : 4; }
@@ -1349,10 +1449,11 @@ function proteinRange(){
   return {txt:`Protein: ${pr.amount}`, amount:pr.amount, sub:"Spread over 3–4 meals: eggs, Greek yogurt, milk, chicken, fish, beans"};
 }
 function protLine(lb){ const pr=proteinFor(lb); return pr ? `<em><b>${pr.amount}</b> of protein a day</em><span>About ${pr.meal} at each of 4 meals, based on ${(+lb).toFixed(1)} lb</span>` : `<b>Protein target</b><span>Enter your weight to see how much protein to eat a day</span>`; }
-function habitList(){ const pr=proteinRange(); return [
+function habitList(){ const pr=proteinRange(), wb=inWinter(), late=wb && isoDay(new Date())>="2026-12-31"; return [
   {k:"protein", t:pr.txt, s:pr.sub},
-  {k:"steps", t:"8,000+ steps", s:"Walking to school and around counts"},
-  {k:"sleep", t:[5,6].includes(new Date().getDay())?"8–9 hours of sleep tonight":"Lights out on time, 7½ h+", s:[5,6].includes(new Date().getDay())?"Weekend: catch up, but wake within 2 hours of your school time":"Phone away 30 min before bed. No caffeine after school"},
+  wb ? {k:"steps", t:"8,000+ steps, indoors", s:"Treadmill, mall, stairs, or walk around during shows"} : {k:"steps", t:"8,000+ steps", s:"Walking to school and around counts"},
+  wb ? {k:"sleep", t:"8½–9 hours of sleep", s:late?"School is close: move bedtime 30 min earlier each night":"Same bedtime every night, even on break. Phone across the room"}
+     : {k:"sleep", t:[5,6].includes(new Date().getDay())?"8–9 hours of sleep tonight":"Lights out on time, 7½ h+", s:[5,6].includes(new Date().getDay())?"Weekend: catch up, but wake within 2 hours of your school time":"Phone away 30 min before bed. No caffeine after school"},
   {k:"drinks", t:"Water, no sugary drinks", s:"Soda and energy drinks are easy calories to cut"},
   {k:"plants", t:"Fruit or veg at 2+ meals", s:"Keeps you full on fewer calories"}]; }
 function toggleHabit(k){ const key="habits:"+isoDay(new Date()), d=new Set(store.get(key)||[]); d.has(k)?d.delete(k):d.add(k); store.set(key,[...d]); home(); }
@@ -1378,6 +1479,11 @@ function planGuide(){
     <p>Every muscle gets trained twice a week, which builds muscle better than once. Each day has a gym and a home version, so a missed gym trip never breaks the week.</p>
     <p>At the gym, exercises are grouped by station (bench and dumbbells, machines, cables), so you finish everything at the bench before moving on and don't have to wait for it again later.</p>
     <p>Other days: walk, play sport, or do the optional easy run. Take at least one full rest day.</p>`)}
+  ${inWinter()?sec("Winter break plan",`<p><b>Dec 21 – Jan 3, no school, so more training and more sleep.</b> 4 lifting days a week stay the base, plus an indoor cardio day once or twice a week. Rest days fall on the holidays. Never more than 2 lifting days in a row.</p>
+    <p><b>Cardio day:</b> 8 rounds of 30 seconds fast, 90 seconds walking on the treadmill, a 3-round circuit, then 10 minutes of incline walking. At home: high knees, mountain climbers and burpees, the same circuit with a plank on the vibration plate, squat holds and calf raises on the plate, then 10 minutes on the stairs.</p>
+    <p><b>The vibration plate</b> is a bonus, not a fat burner: it warms you up, makes holds like squats and planks harder, and loosens tight legs afterwards. Low or medium setting, soft knees (never locked), 10 minutes or less a session, and not straight after eating.</p>
+    <p><b>Holiday food:</b> enjoy the big meals, but get protein at every meal, fill half the plate with vegetables or fruit, and keep snacks and sugary drinks from becoming all day. Log everything in your food sheet and check it each night.</p>
+    <p><b>Sleep 8½–9 hours</b> with the same bedtime every night. From Dec 31, move it 30 minutes earlier each night so the first school morning isn't a shock.</p>`):""}
   ${sec("Coming back after a break",`<p>Haven't lifted for a week or more? The app makes your next session an <b>easy day</b>: about half the sets, about 70% of your usual weight, stopping with 3–4 reps left. The one after is a <b>ramp-up</b> at about 85%. Then you're back to the full plan.</p>
     <p>One easier session protects you from most of the soreness for the following weeks, so you don't end up too sore to train for days. Your normal weights are remembered, so the lighter numbers don't lower what the app suggests afterwards.</p>`)}
   ${sec("How to get stronger",`<p><b>Stop each set with 1–2 good reps left.</b> Not to failure: you grow just as well and recover faster.</p>
@@ -1415,7 +1521,7 @@ function home(){
   stopTimer(); setPhase("home"); document.documentElement.classList.remove("tbl");
   if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock=null; }
   const sh=document.getElementById("sheet"); if(sh) sh.remove();
-  const cbi = comebackInfo(), lvl = fullToday ? 0 : cbi.level;
+  const cbi = pick==="C" ? {level:0} : comebackInfo(), lvl = fullToday ? 0 : cbi.level;
   const next = suggested(), id = curId(), steps = buildSteps(id), mins = Math.round(minsFor(id)*(lvl===1?.6:lvl===2?.85:1)/5)*5;
   const work = pick==="M" ? CIRCUIT.map(x=>({...x, sets:3, target:x.timed?"30 sec":x.target}))
     : DAY[id].list.flatMap(x=>x.superset ? x.superset.map((y,i)=>({...y, st:x.st, sets:cbRounds(x.rounds,lvl), target:`${y.target}, superset with ${x.superset[1-i].name.toLowerCase()}`})) : [{...x, sets:cbSets(x.sets,lvl)}]);
@@ -1425,7 +1531,8 @@ function home(){
      <div><b>${esc(s.name)}</b><span>${esc(dose(s))}</span></div></div>`;
   const grp = (label, list) => `<details class="grpd" ontoggle="paintThumbs()"><summary><b>${label}</b><span>${list.length} moves, ${Math.round(list.reduce((a,x)=>a+(x.secs||0),0)/60)} min</span></summary><div class="inner">${list.map(row).join("")}</div></details>`;
   const titleLines = pick==="M" ? "Quick circuit" : esc(PLAN[pick].focus);
-  const kicker = (lvl ? (lvl===1?"Comeback · Easy day · ":"Comeback · Ramp-up · ") : "") + (pick==="M" ? "Busy-day version" : `${PLAN[pick].title}${pick===next&&!lvl?" · Up next":""}`);
+  const wbt = wbToday(), upNext = wbt ? pick===wbt : pick===next;
+  const kicker = (lvl ? (lvl===1?"Comeback · Easy day · ":"Comeback · Ramp-up · ") : "") + (pick==="M" ? "Busy-day version" : `${PLAN[pick].title}${upNext&&!lvl?(wbt?" · Today":" · Up next"):""}`);
   const cbNote = cbi.level ? `<section class="cbnote" aria-label="Comeback mode">${fullToday
       ? `<p><b>Full workout selected.</b> If you've been away, an easy day first means less soreness and a better week.</p><button class="btn" onclick="fullToday=false;home()">Use the easy version</button>`
       : `<p><b>${cbi.level===1 ? (cbi.first&&!cbi.away ? "First workouts start easy." : `Welcome back${cbi.away?` after ${cbi.away} days`:""}. Today is an easy day.`) : "Second session back: a ramp-up day."}</b>
@@ -1441,18 +1548,19 @@ function home(){
    ${weekStrip()}
    ${goalOpen?`<div class="goalset"><div><b>Weekly goal</b><p class="small muted">Workouts and runs both count.</p></div>
      <div class="stepper"><button onclick="setGoal(-1)" aria-label="Lower goal">−</button><output aria-live="polite">${goal}</output><button onclick="setGoal(1)" aria-label="Raise goal">+</button></div></div>`:""}
-   <div class="chips" role="group" aria-label="Choose a workout">${ORDER.map(k=>`<button aria-pressed="${pick===k}" onclick="pick='${k}';home()">${PLAN[k].title}</button>`).join("")}<span class="div" aria-hidden="true"></span><button aria-pressed="${pick==="M"}" onclick="pick='M';home()">Quick</button></div>
+   <div class="chips" role="group" aria-label="Choose a workout">${[...ORDER, ...(inWinter()||pick==="C"?["C"]:[])].map(k=>`<button aria-pressed="${pick===k}" onclick="pick='${k}';home()">${PLAN[k].title}</button>`).join("")}<span class="div" aria-hidden="true"></span><button aria-pressed="${pick==="M"}" onclick="pick='M';home()">Quick</button></div>
    ${pick==="M"?"":`<div class="where" role="group" aria-label="Where are you training?">${["gym","home"].map(w=>`<button aria-pressed="${where===w}" onclick="where='${w}';store.set('where','${w}');home()">${w==="gym"?"At the gym":"At home"}</button>`).join("")}</div>`}
    <section class="poster tone-banana" aria-label="Today's workout">
      <div class="stage"><canvas id="demo" data-anim="${ANIM_BY_NAME[work[0].name]}" aria-hidden="true"></canvas></div>
      <div class="poster-txt"><p class="kicker">${kicker}</p><h2>${titleLines}</h2>
        <div class="metarow"><div><b>${mins} min</b><span>Duration</span></div>
          <div><b>${pick==="M"?"3":work.length}</b><span>${pick==="M"?"Rounds":"Exercises"}</span></div>
-         <div><b>${pick==="M"?"Bar + DB":where==="gym"?"Gym":"DBs + bar"}</b><span>Equipment</span></div></div></div>
+         <div><b>${pick==="M"?"Bar + DB":where==="gym"?"Gym":pick==="C"?"DB + plate":"DBs + bar"}</b><span>Equipment</span></div></div></div>
    </section>
    ${cbNote}
+   ${winterCard()}
    ${habitsCard()}
-   ${runCard()}
+   ${inWinter()?"":runCard()}
    ${weighCard()}
    <div class="section"><div class="sechead"><h3>In this session</h3><span class="muted small">About ${mins} min</span></div>
      ${grp("Warm-up", steps.filter(s=>s.kind==="warm"))}
@@ -1544,7 +1652,7 @@ function defaultReps(s){
   const m = String(s.target||"").match(/\d+/); return m ? +m[0] : 10;
 }
 /* Timers only run for runs, where they cue each walk/jog change. Workouts are logged by hand: no countdowns, no rest timer. */
-const timed = () => S.day==="R";
+const timed = () => S.day==="R" || S.day[0]==="C";   // runs and cardio intervals beep at each change
 const durTxt = secs => secs>=60 ? (secs%60 ? `${Math.floor(secs/60)}:${String(secs%60).padStart(2,"0")} min` : `${secs/60} min`) : `${secs} sec`;
 function enter(){
   const s = cur(), open = firstOpen(s, S.i); S.phase = "work"; stopTimer();
@@ -1617,7 +1725,7 @@ function draw(){
   document.documentElement.classList.toggle("tbl", !s.secs && !s.timed && S.phase!=="rest" && !s.noLog && s.logIdx==null && (s.sets||0)>=2 && (s.sets||0)<=8);
   setPhase(s.kind==="warm"?"warm":s.kind==="cool"?"cool":s.kind==="run"?"run":"work");
   const unit = ((s.round || s.noLog) && !s.superset) ? "round" : "set", curN = s.round||S.set, totN = s.rounds||s.sets;
-  const kinds = {warm:"Warm-up", work:"Workout", cool:"Cool-down", run:"Run"};
+  const kinds = {warm:"Warm-up", work:"Workout", cool:"Cool-down", run:S.day==="R"?"Run":"Cardio"};
   const inKind = S.steps.filter(x=>x.kind===s.kind), pos = inKind.indexOf(s)+1;
   let metric = "", dock = "";
   if(s.secs && !timed()){
@@ -1626,7 +1734,7 @@ function draw(){
     dock = `<button class="btn primary" onclick="next()">${S.i < S.steps.length-1 ? "Next" : "Finish"}</button>`;
   } else if(s.secs){
     metric = `<div class="metric">${ring(S.total>=60?"left":"seconds", s.kind!=="cool")}
-       <div class="side"><p class="muted small">${s.kind==="cool"?"Hold the stretch and breathe slowly.":s.kind==="run"?esc(S.runTitle)+", "+S.runMins+" min total. Your phone beeps at each change.":"Easy pace. Just get warm."}</p></div></div>`;
+       <div class="side"><p class="muted small">${s.kind==="cool"?"Hold the stretch and breathe slowly.":s.kind==="run"?(S.day==="R"?esc(S.runTitle)+", "+S.runMins+" min total. Your phone beeps at each change.":"Your phone beeps when it's time to switch."):s.isRest?"Catch your breath.":"Easy pace. Just get warm."}</p></div></div>`;
     dock = `<div class="dock-row"><button class="btn" onclick="toggle()">${S.running?"Pause":"Resume"}</button>
        <button class="btn primary" onclick="next()">Next</button></div>`;
   } else if(s.timed){
@@ -1670,7 +1778,7 @@ function draw(){
      <span style="width:40px"></span>
    </div>
    <div class="stage player-stage"><canvas id="demo" data-anim="${ANIM_BY_NAME[s.name]||""}" role="img" aria-label="Animated demo of ${esc(s.name)}"></canvas>
-     ${s.kind==="run"?"":`<a href="${yt(s.q||s.name)}" target="_blank" rel="noopener">Watch video</a>`}</div>
+     ${s.kind==="run"&&S.day==="R"?"":`<a href="${yt(s.q||s.name)}" target="_blank" rel="noopener">Watch video</a>`}</div>
    <div class="title"><h2${s.name.length>18?' style="font-size:2.35rem"':''}>${esc(s.name)}</h2>${s.target?`<p class="target">${esc(s.target)}</p>`:""}</div>
    ${metric}
    <p class="cue">${esc(s.cue)}</p>
