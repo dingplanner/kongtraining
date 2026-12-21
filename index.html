@@ -195,6 +195,16 @@ details.grpd .row canvas{background:var(--surface-2)}
 .wbbanner b{display:block;font-size:1.0625rem;letter-spacing:.02em;text-transform:uppercase;font-weight:800}
 .wbbanner span{font-size:.8125rem;font-weight:600;opacity:.8}
 .wbbanner em{margin-left:auto;font-style:normal;font-weight:800;font-size:.8125rem;background:rgba(10,26,42,.14);padding:4px 10px;border-radius:99px;white-space:nowrap}
+.face{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+.facehead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.facedots{display:flex;gap:4px}
+.facedots i{width:10px;height:10px;border-radius:3px;background:var(--surface-3)}
+.facedots i.puffy{background:var(--warm)} .facedots i.normal{background:var(--muted)} .facedots i.sharp{background:var(--cool)}
+.facebtns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.facebtns button{min-height:40px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:inherit;font-weight:600;font-size:.875rem;cursor:pointer}
+.facebtns button.puffy[aria-pressed="true"]{background:var(--warm);color:#1a1205;border-color:var(--warm)}
+.facebtns button.normal[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.facebtns button.sharp[aria-pressed="true"]{background:var(--cool);color:#06121e;border-color:var(--cool)}
 .wbnote{font-size:.8125rem;color:var(--muted)}
 .wbnote b{color:var(--ink)}
 .calday{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
@@ -1406,6 +1416,21 @@ function runCard(){
     <p class="muted small">${w>6?"Plan finished. Repeat week 6, or sign up for a 5K.":"Only if you have energy left. Easy means you can still talk. Sore shins or knees? Skip it and walk instead."}</p>
   </section>`;
 }
+/* ---------- morning face check: puffy / normal / sharp, to spot what causes puffiness ---------- */
+const FACE = [["puffy","Puffy"],["normal","Normal"],["sharp","Sharp"]];
+function setFace(v){ const k="face:"+isoDay(new Date()); store.set(k, store.get(k)===v ? null : v); home(); }
+function faceCheck(){
+  const today=store.get("face:"+isoDay(new Date())), days=[];
+  for(let i=6;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); days.push([d, store.get("face:"+isoDay(d))]); }
+  const logged=days.filter(x=>x[1]), puffy=logged.filter(x=>x[1]==="puffy").length;
+  const msg = !today ? "Check in the mirror when you wake up, before water or food."
+    : today==="puffy" ? "Puffy today. Usually it's last night: a salty dinner, late snacks, little water or short sleep. Drink 2 glasses of water now, splash cold water on your face, and go for a walk."
+    : today==="sharp" ? "Sharp today. Whatever you did yesterday, repeat it."
+    : "Normal. Keep salt low tonight and you should see sharper mornings.";
+  return `<div class="face"><div class="facehead"><b>Face this morning</b><span class="facedots" aria-label="Last 7 days">${days.map(([d,v])=>`<i class="${v||""}" title="${esc(d.toLocaleDateString(undefined,{weekday:"short"}))}: ${v||"no check"}"></i>`).join("")}</span></div>
+    <div class="facebtns" role="group" aria-label="How does your face look this morning?">${FACE.map(([v,l])=>`<button class="${v}" aria-pressed="${today===v}" onclick="setFace('${v}')">${l}</button>`).join("")}</div>
+    <p class="small muted">${msg}${logged.length>=4?` ${puffy} puffy ${puffy===1?"morning":"mornings"} in the last 7 days.`:""}</p></div>`;
+}
 /* ---------- winter break card: today's job and the 14-day plan ---------- */
 function winterCard(){
   if(!inWinter()) return "";
@@ -1429,6 +1454,7 @@ function winterCard(){
     <div class="runtop"><div><p class="kicker">Winter break · Day ${i+1} of 14</p><h3>${esc(what)}${doneToday?" · Done":""}</h3></div></div>
     <p class="meta">${esc(why)}</p>
     <div class="calgrid">${cells}</div>
+    ${faceCheck()}
     <p class="wbnote"><b>U</b> upper · <b>L</b> lower · <b>C</b> cardio. Tap a day to load it. Missed one? Do it the next day and drop the next cardio day. No running outside: cardio is all indoors.</p>
   </section>`;
 }
@@ -1461,8 +1487,11 @@ function habitList(){ const pr=proteinRange(), wb=inWinter(), late=wb && isoDay(
   wb ? {k:"steps", t:"8,000+ steps, indoors", s:"Treadmill, mall, stairs, or walk around during shows"} : {k:"steps", t:"8,000+ steps", s:"Walking to school and around counts"},
   wb ? {k:"sleep", t:"8½–9 hours of sleep", s:late?"School is close: move bedtime 30 min earlier each night":"Same bedtime every night, even on break. Phone across the room"}
      : {k:"sleep", t:[5,6].includes(new Date().getDay())?"8–9 hours of sleep tonight":"Lights out on time, 7½ h+", s:[5,6].includes(new Date().getDay())?"Weekend: catch up, but wake within 2 hours of your school time":"Phone away 30 min before bed. No caffeine after school"},
-  {k:"drinks", t:"Water, no sugary drinks", s:"Soda and energy drinks are easy calories to cut"},
-  {k:"plants", t:"Fruit or veg at 2+ meals", s:"Keeps you full on fewer calories"}]; }
+  wb ? {k:"drinks", t:"8–10 glasses of water", s:"Steady water all day tells your body it can let go of stored water. No soda or energy drinks"}
+     : {k:"drinks", t:"Water, no sugary drinks", s:"Soda and energy drinks are easy calories to cut"},
+  ...(wb ? [{k:"salt", t:"Low salt, nothing salty after 7 pm", s:"Ham, chips, ramen, fast food and soy sauce hold water in your face overnight"}] : []),
+  wb ? {k:"plants", t:"Potassium foods at 2+ meals", s:"Bananas, potatoes, beans, yogurt, spinach, oranges help your body flush salt"}
+     : {k:"plants", t:"Fruit or veg at 2+ meals", s:"Keeps you full on fewer calories"}]; }
 function toggleHabit(k){ const key="habits:"+isoDay(new Date()), d=new Set(store.get(key)||[]); d.has(k)?d.delete(k):d.add(k); store.set(key,[...d]); home(); }
 function habitsCard(){
   const today=new Set(store.get("habits:"+isoDay(new Date()))||[]), L=habitList(), n=L.filter(h=>today.has(h.k)).length;
@@ -1473,7 +1502,7 @@ function habitsCard(){
     <div class="hlist">${L.map(h=>`<button class="hb ${today.has(h.k)?"on":""}" aria-pressed="${today.has(h.k)}" onclick="toggleHabit('${h.k}')">
       <i aria-hidden="true">${today.has(h.k)?'<svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>':""}</i>
       <span><b>${esc(h.t)}</b><small>${esc(h.s)}</small></span></button>`).join("")}</div>
-    <p class="small muted">4 of 5 on most days is a win. The gym builds the muscle; these decide how lean you get.</p>
+    <p class="small muted">${L.length>5?"5 of 6 on most days is a win. Water, salt and sleep decide how puffy your face looks in the morning.":"4 of 5 on most days is a win. The gym builds the muscle; these decide how lean you get."}</p>
   </section>`;
 }
 /* ---------- the coach's notes ---------- */
@@ -1501,6 +1530,13 @@ function planGuide(){
     <p><b>${esc(pr.amount)} of protein a day</b>, spread over 3–4 meals. Easy sources: eggs, Greek yogurt, milk, chicken, tuna, lean beef, beans, tofu.</p>
     <p>Build each plate from protein, vegetables or fruit, and some carbs (rice, potatoes, bread, oats), with more carbs around training. Cut sugary drinks, energy drinks and most fast food first. Don't skip meals.</p>
     <p>If you're always tired, cold, dizzy, or your lifts keep dropping, you're eating too little. Eat more and talk to a parent or doctor.</p>`)}
+  ${sec("Less face puffiness",`<p><b>Morning puffiness is mostly water, not fat.</b> It comes and goes day to day, and it's the fastest thing you can change: most people see a difference within a week.</p>
+    <p><b>What causes it:</b> salty food, especially at night (ham, chips, instant ramen, fast food, pizza, soy sauce, deli meat); not drinking enough water, so your body holds on to what it has; short or messy sleep; lots of sugar and junk; allergies or a blocked nose.</p>
+    <p><b>What fixes it:</b></p>
+    <p>• Under about 2,300 mg of sodium a day (your food sheet adds it up), and nothing salty in the 3 hours before bed.<br>• 8–10 glasses of water, spread through the day.<br>• Potassium foods at most meals: bananas, potatoes, beans, yogurt, spinach, oranges. They help your body flush salt.<br>• 8½–9 hours of sleep at the same time every night. Sleep on your back with an extra pillow so fluid doesn't pool in your face.<br>• Move: steps, cardio and lifting get fluid moving. A 10-minute walk in the morning helps.</p>
+    <p><b>Quick morning de-puff:</b> drink 2 glasses of water, splash cold water on your face for 30 seconds, and walk or do your workout. Gone in 1–2 hours.</p>
+    <p><b>Don't bother:</b> face rollers and gua sha only move fluid for an hour or so, and "face fat" exercises don't burn fat. If your eyes are puffy with a stuffy nose or itching, it may be allergies: talk to a parent or doctor.</p>
+    <p>Long term, a sharper face comes from lower body fat overall. The winter plan does both: less water now, less fat over the weeks.</p>`)}
   ${sec("The truth about a sharp jawline",`<p><b>It comes from lower body fat overall.</b> You can't burn fat from one spot, so the face leans out as the rest of you does. Your jaw and face also keep maturing into your early twenties.</p>
     <p><b>Skip mewing and jaw trainers.</b> There's no good evidence mewing changes adult bone, and jaw exercisers or very hard gum can strain your jaw joint.</p>
     <p><b>What actually helps:</b> steady fat loss; good posture (face pulls and rows train the upper back, and a forward head softens the jaw angle); less salty food, sugary drinks and late-night junk, which make the face puffy; and enough sleep.</p>`)}
