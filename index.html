@@ -234,6 +234,10 @@ details.grpd .row canvas{background:var(--surface-2)}
 .title h2{font-size:1.875rem}
 .target{font-size:.9375rem;font-weight:600;color:var(--phase)}
 .cue{color:var(--muted);max-width:60ch;font-size:.9375rem}
+.breath{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:.875rem;color:var(--ink);max-width:60ch}
+.breath svg{flex:none;margin-top:2px;color:var(--cool)}
+.breath b{color:var(--cool);font-weight:700}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .metric{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .ringwrap{position:relative;width:156px;height:156px;flex:none}
 .ringwrap svg{width:100%;height:100%;transform:rotate(-90deg)}
@@ -1522,6 +1526,12 @@ function planGuide(){
     <p><b>Sleep 8½–9 hours</b> with the same bedtime every night. From Dec 31, move it 30 minutes earlier each night so the first school morning isn't a shock.</p>`):""}
   ${sec("Coming back after a break",`<p>Haven't lifted for a week or more? The app makes your next session an <b>easy day</b>: about half the sets, about 70% of your usual weight, stopping with 3–4 reps left. The one after is a <b>ramp-up</b> at about 85%. Then you're back to the full plan.</p>
     <p>One easier session protects you from most of the soreness for the following weeks, so you don't end up too sore to train for days. Your normal weights are remembered, so the lighter numbers don't lower what the app suggests afterwards.</p>`)}
+  ${sec("How to breathe",`<p><b>The rule for lifting: breathe out on the hard part, in on the easy part.</b> Breathe in through your nose as you lower the weight, and out through your mouth as you push or pull it. Each exercise screen shows the exact timing under the instructions.</p>
+    <p><b>Squats, lunges, leg press and deadlifts:</b> take a breath in at the top and tighten your abs like you're about to be poked in the stomach. Stay tight on the way down, then breathe out as you stand up. That brace protects your lower back.</p>
+    <p><b>Never hold your breath for a whole set.</b> Holding it for many reps makes you light-headed. One breath per rep is the rhythm.</p>
+    <p><b>Planks and holds:</b> short, steady breaths through your nose with your abs tight.</p>
+    <p><b>Cardio:</b> breathe through your nose when it's easy. When it gets hard, switch to your mouth. Can't talk at all on an easy run? Slow down.</p>
+    <p><b>Between sets and in stretches:</b> slow breaths, in through your nose for 4 seconds and out through your mouth for 6. Your heart rate drops faster, so you're ready sooner.</p>`)}
   ${sec("How to get stronger",`<p><b>Stop each set with 1–2 good reps left.</b> Not to failure: you grow just as well and recover faster.</p>
     <p><b>Double progression.</b> Each exercise has a rep range like 8–12. Use the same weight until you hit the top on every set, then add 5 lb next time and start at the bottom of the range again. The app tracks this and tells you when.</p>
     <p>Bodyweight moves get harder instead of heavier: feet on a chair for push-ups, slow 3-second lowerings for pull-ups.</p>
@@ -1698,6 +1708,57 @@ function defaultReps(s){
   if(prev && prev.filter(Boolean).length) return +prev.filter(Boolean).slice(-1)[0];
   const m = String(s.target||"").match(/\d+/); return m ? +m[0] : 10;
 }
+/* ---------- breathing: one line per exercise ----------
+   Lifts: in through the nose on the easy (lowering) part, out through the mouth on the effort.
+   Squats and hinges: breath in and brace at the top, out as you stand. Never hold your breath through a whole set. */
+const BREATH = {
+  press: "<b>In</b> through your nose as you lower. <b>Out</b> through your mouth as you push up.",
+  pushup: "<b>In</b> through your nose as your chest goes down. <b>Out</b> through your mouth as you push up.",
+  pull: "<b>Out</b> through your mouth as you pull. <b>In</b> through your nose as you let it back slowly.",
+  curl: "<b>Out</b> through your mouth as you lift. <b>In</b> through your nose as you lower.",
+  raise: "<b>Out</b> through your mouth as you raise. <b>In</b> through your nose as you lower.",
+  ext: "<b>Out</b> through your mouth as you straighten your arms. <b>In</b> through your nose as you bend them.",
+  legs: "<b>In</b> through your nose at the top and tighten your abs. Stay tight on the way down, <b>out</b> through your mouth as you push up.",
+  hinge: "<b>In</b> through your nose and brace your abs before you lower. <b>Out</b> through your mouth as you stand up and squeeze your glutes.",
+  thrust: "<b>In</b> through your nose at the bottom. <b>Out</b> through your mouth as you drive your hips up.",
+  machine: "<b>Out</b> through your mouth on the effort. <b>In</b> through your nose as you return slowly.",
+  calf: "<b>Out</b> through your mouth as you rise. <b>In</b> through your nose as you lower.",
+  crunch: "<b>Out</b> through your mouth as you crunch or lift, squeezing your abs. <b>In</b> through your nose as you return.",
+  plank: "Short, steady breaths through your nose. Keep your abs tight. <b>Don't hold your breath.</b>",
+  hold: "Steady breaths, in through your nose, out through your mouth. <b>Don't hold your breath</b>, even when it burns.",
+  hang: "Slow, relaxed breaths through your nose. Let your shoulders relax.",
+  fast: "Quick, steady breaths through your mouth. Breathe out hard on each effort. <b>Don't hold your breath.</b>",
+  run: "Easy: through your nose, or in through your nose and out through your mouth. Hard: through your mouth, in rhythm with your steps.",
+  walk: "Through your nose. If you can't, slow down a little.",
+  rest: "Slow breaths: <b>in</b> through your nose for 4 seconds, <b>out</b> through your mouth for 6. Your heart rate drops faster.",
+  stretch: "Slow breaths: <b>in</b> through your nose for 4, <b>out</b> through your mouth for 6. Relax a little deeper on each breath out.",
+  warm: "Easy breaths through your nose.",
+};
+const BREATH_OF = {
+  "Dumbbell bench press":"press","Incline dumbbell press":"press","Dumbbell floor press":"press","Dumbbell shoulder press":"press","Seated dumbbell shoulder press":"press","Assisted dip":"press",
+  "Push-ups":"pushup","Diamond push-ups":"pushup","Feet-elevated push-ups":"pushup",
+  "Lat pulldown":"pull","Seated cable row":"pull","One-arm dumbbell row":"pull","Pull-ups":"pull","Chin-ups":"pull","Assisted pull-up":"pull","Face pull":"pull",
+  "Dumbbell curl":"curl","EZ-bar curl":"curl","Cable curl":"curl","Hammer curl":"curl",
+  "Dumbbell lateral raise":"raise","Cable lateral raise":"raise",
+  "Rope pushdown":"ext","Overhead cable extension":"ext","Overhead dumbbell extension":"ext",
+  "Goblet squat":"legs","Bulgarian split squat":"legs","Dumbbell split squat":"legs","Walking lunges":"legs","Leg press":"legs",
+  "Dumbbell Romanian deadlift":"hinge","Single-leg Romanian deadlift":"hinge",
+  "Hip thrust":"thrust","Couch hip thrust":"thrust",
+  "Leg curl":"machine","Leg extension":"machine",
+  "Standing calf raise":"calf","Leg press calf raise":"calf","Plate calf raises":"calf",
+  "Cable crunch":"crunch","Hanging knee raises":"crunch",
+  "Plank":"plank","Plate plank":"plank","Plate squat hold":"hold",
+  "Dead hang":"hang",
+  "Burpees":"fast","Mountain climbers":"fast","High knees":"fast","Treadmill run":"run",
+  "Easy jog":"run","Easy run":"run","Long easy run":"run","Warm-up jog":"run","Cool-down jog":"run","Fast stride":"run","Comfortably hard":"run",
+  "Walk":"walk","Incline walk":"walk","Incline treadmill walk":"walk","Treadmill walk":"walk","Stair walk":"walk",
+  "Vibration plate warm-up":"hang","Vibration plate cool-down":"stretch",
+};
+function breathFor(s){
+  const k = BREATH_OF[s.name] || (s.isRest||s.name==="Rest" ? "rest" : s.kind==="cool" ? "stretch" : s.kind==="warm" ? "warm" : s.kind==="run" ? "run" : null);
+  return k ? BREATH[k] : "";
+}
+const breathLine = s => { const b=breathFor(s); return b ? `<p class="breath"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/></svg><span><span class="vh">Breathing: </span>${b}</span></p>` : ""; };
 /* Timers only run for runs, where they cue each walk/jog change. Workouts are logged by hand: no countdowns, no rest timer. */
 const timed = () => S.day==="R" || S.day[0]==="C";   // runs and cardio intervals beep at each change
 const durTxt = secs => secs>=60 ? (secs%60 ? `${Math.floor(secs/60)}:${String(secs%60).padStart(2,"0")} min` : `${secs/60} min`) : `${secs} sec`;
@@ -1828,6 +1889,7 @@ function draw(){
      ${s.kind==="run"&&S.day==="R"?"":`<a href="${yt(s.q||s.name)}" target="_blank" rel="noopener">Watch video</a>`}</div>
    <div class="title"><h2${s.name.length>18?' style="font-size:2.35rem"':''}>${esc(s.name)}</h2>${s.target?`<p class="target">${esc(s.target)}</p>`:""}</div>
    ${metric}
+   ${breathLine(s)}
    <p class="cue">${esc(s.cue)}</p>
    <div class="dock"><div class="dock-in">
      ${dock}
