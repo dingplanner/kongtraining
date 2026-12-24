@@ -404,7 +404,7 @@ const ANIM_BY_NAME = {
   "Push-ups":"pushup","Goblet squat":"goblet","Dumbbell shoulder press":"press","Bulgarian split squat":"bulgarian",
   "Diamond push-ups":"pushup","Burpees":"burpee","Pull-ups":"pullup","One-arm dumbbell row":"row","Chin-ups":"pullup",
   "Dumbbell Romanian deadlift":"rdl","Hanging knee raises":"kneeRaise","Plank":"plank","Dumbbell lateral raise":"lateral","Mountain climbers":"climber","Quick circuit":"circuit","Rest":"rest","Incline walk":"walk","Leg press":"legPress","Barbell Romanian deadlift":"rdl","Walking lunges":"lungeAlt","Leg extension":"legExt","Leg curl":"legCurl","Standing calf raise":"calf","Cable crunch":"cableCrunch","Seated dumbbell shoulder press":"seatedPress","Assisted dip":"dip","EZ-bar curl":"curlBar","Rope pushdown":"pushdown","Cable lateral raise":"cableLateral","Incline dumbbell curl":"inclineCurl","Overhead cable extension":"overheadExt","Hammer curl":"curl","Easy jog":"run","Easy run":"run","Long easy run":"run","Warm-up jog":"run","Cool-down jog":"run","Comfortably hard":"run","Fast stride":"sprint","Walk":"walk",
-  "Treadmill run":"sprint","Treadmill walk":"walk","Incline treadmill walk":"walk","High knees":"run","Stair walk":"walk",
+  "Jump rope":"jumpRope","Incline treadmill walk":"walk","Stair walk":"walk",
   "Vibration plate warm-up":"plateStand","Vibration plate cool-down":"plateStand","Plate squat hold":"plateSquat","Plate calf raises":"plateCalf","Plate plank":"platePlank",
   "Doorway chest stretch":"chest","Lat stretch":"lat","Hamstring stretch":"hamstring","Hip flexor stretch":"hipFlexor",
   "Standing quad stretch":"quad","Child's pose":"child",
@@ -579,6 +579,15 @@ function drawPlate(c,pt,r,COL){
   c.strokeStyle="rgba(255,255,255,.12)"; c.lineWidth=1; c.beginPath(); c.arc(pt[0],pt[1],r*.62,0,Math.PI*2); c.stroke();
   c.fillStyle=COL.metalHi; c.beginPath(); c.arc(pt[0],pt[1],Math.max(2,r*.2),0,Math.PI*2); c.fill();
 }
+/* Jump rope seen from the side: a loop swinging around the hands, over the head and under the feet. */
+function drawRope(c,P,COL,th,half){
+  const m=[(P.w[0]+P.w2[0])/2,(P.w[1]+P.w2[1])/2], apex=[m[0]+40*Math.sin(th), Math.min(184, m[1]-94*Math.cos(th))];
+  const L=dist(m,apex), ang0=ang(m,apex), cx=(m[0]+apex[0])/2, cy=(m[1]+apex[1])/2;
+  c.save(); c.translate(cx,cy); c.rotate(ang0); c.strokeStyle=COL.metalHi; c.lineWidth=1.7;
+  // a loop seen at an angle: the near half goes in front of the body, the far half behind
+  c.beginPath(); c.ellipse(0,0,L/2,11,0,half==="near"?0:Math.PI,half==="near"?Math.PI:Math.PI*2); c.stroke(); c.restore();
+  if(half==="near"){ c.fillStyle=COL.metalLo; [P.w,P.w2].forEach(w=>{ c.beginPath(); c.roundRect(w[0]-2.5,w[1]-7,5,12,2); c.fill(); }); }   // handles
+}
 function drawProps(c,pr,P,COL){
   const metal=(x1,y1,x2,y2,w)=>{ c.lineCap="round"; c.strokeStyle=COL.metalLo; c.lineWidth=w; c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.stroke();
     c.strokeStyle=COL.metalHi; c.lineWidth=w*.35; c.beginPath(); c.moveTo(x1,y1-w*.18); c.lineTo(x2,y2-w*.18); c.stroke(); };
@@ -650,7 +659,9 @@ function renderPose(cv, name, T){
   LIMBS.forEach(k=>{ if(P[k][1]>168) blob(P[k][0],14,3,.5*Math.min(1,(P[k][1]-168)/12)); });
   { const fg=c.createLinearGradient(-60,0,360,0); fg.addColorStop(0,"rgba(0,0,0,0)"); fg.addColorStop(.5,COL.floor); fg.addColorStop(1,"rgba(0,0,0,0)");
     c.strokeStyle=fg; c.lineWidth=.8; c.beginPath(); c.moveTo(-60,183.5); c.lineTo(360,183.5); c.stroke(); }
+  const ropeTh = pr.rope ? ((T%a.ms)/a.ms)*Math.PI*2 : 0;
   drawProps(c,pr,P,COL);
+  if(pr.rope) drawRope(c,P,COL,ropeTh,"far");
   if(P.view==="front"){
     const lp=rootOf("f",P.p,P.s,"front"), rp=rootOf("f2",P.p,P.s,"front"), ls=rootOf("w",P.p,P.s,"front"), rs=rootOf("w2",P.p,P.s,"front");
     drawLimb(c,rp,P.k2,P.f2,"leg",NEAR); drawFootFront(c,P.f2,-1,NEAR);
@@ -672,6 +683,7 @@ function renderPose(cv, name, T){
   drawLimb(c,P.s,P.e,P.w,"arm",NEAR); drawHand(c,P.w,P.e,NEAR);
   if(pr.db) drawDumbbell(c,P.w,COL);
   if(pr.bb) drawPlate(c,P.w,pr.bb.r,COL);
+  if(pr.rope) drawRope(c,P,COL,ropeTh,"near");
   if(caption){ c.setTransform(1,0,0,1,0,0); const d=window.devicePixelRatio||1;
     c.fillStyle=COL.hi; c.font=`600 ${13*d}px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif`;
     c.fillText(caption, 16*d, 26*d); }
@@ -693,6 +705,7 @@ function boundsFor(name){
     if(pr.plate) poses.forEach(q=>{ add(q.f[0]+28,q.f[1]-28); add(q.f[0]-28,q.f[1]+28); });
     if(pr.chair){ add(pr.chair[0],pr.chair[2]); add(pr.chair[1],pr.chair[2]); }
     if(pr.vplate){ add(pr.vplate[0],168); add(pr.vplate[1],183); }
+    if(pr.rope){ add(118,10); add(206,183); }
     if(pr.wall!=null) add(pr.wall-10,100);
     if(pr.door!=null) add(pr.door-4,100);
   }
@@ -799,6 +812,9 @@ const ANIM = {
        return [70+dx+u*72, 175-14*Math.sin(Math.PI*u)]; };
      const ph=t*Math.PI*2, sh=[190,127], th=-10*D2R, p=[sh[0]-Math.cos(th)*50, sh[1]-Math.sin(th)*50];
      return Q({p, sp:-10, hd:-8, f:foot(ph,0), f2:foot(ph+Math.PI,-5), w:[190,177], w2:[186,177]}); }},
+  // small bounces on the balls of the feet; the rope passes under at the top of each bounce
+  jumpRope:{ms:560, props:{rope:true}, fn:t=>{ const lift=7*Math.max(0,Math.sin((t-.25)*Math.PI*2)), c=Math.cos(t*Math.PI*2), s=Math.sin(t*Math.PI*2);
+     return Q({p:[150,98-lift], sp:-88, hd:-88, f:[153,177-lift], f2:[147,177-lift], ft:[24,24], w:[166+3*s,111-lift+3*c], w2:[161+3*s,111-lift+3*c]}); }},
   plateStand:{ms:900, props:{vplate:[110,190]}, keys:[Q({p:[150,90], sp:-90, hd:-90, f:[155,169], f2:[147,169], w:{a:[93,96]}, w2:{a:[87,92]}}),
      Q({p:[150,91.2], sp:-90, hd:-89, f:[155,169], f2:[147,169], w:{a:[93,96]}, w2:{a:[87,92]}})]},
   plateSquat:{ms:1000, props:{vplate:[110,190]}, keys:[Q({p:[126,134], sp:-56, hd:-70, f:[157,169], f2:[150,169], w:{a:[-4,-2]}, w2:{a:[0,2]}}),
@@ -934,13 +950,13 @@ const HANG_STEP = {name:"Dead hang", secs:30, cue:"Hang from the bar with relaxe
 const PLATE_CUE = "Low or medium setting. Soft knees, never locked straight, so the shaking stays in your legs and not your head.";
 const PLATE_WARM = {name:"Vibration plate warm-up", secs:120, cue:"Stand on the plate with soft knees. "+PLATE_CUE};
 const COND = {
-  G:{intervals:[["Treadmill run",30,"Fast but controlled, about 8 out of 10 effort. Hop to the side rails if you need to stop. A bike or rower works too."],["Treadmill walk",90,"Slow the belt to a brisk walk and catch your breath."]], rounds:8,
+  G:{intervals:[["Jump rope",30,"Small bounces on the balls of your feet, elbows in, turn the rope with your wrists. Trip? Just restart. No rope? Do the same bounce without one."],["Rest",45,"Walk around and breathe."]], rounds:8,
      circuit:[{name:"Goblet squat", target:"12 reps", cue:"One dumbbell at your chest. Sit all the way down, chest up."},
               {name:"Push-ups", target:"10–15 reps", cue:"Straight line from head to heels. Knees down for the last few if you need to."},
               {name:"One-arm dumbbell row", target:"12 per arm", cue:"Hand and knee on a bench. Pull to your hip."},
               {name:"Mountain climbers", target:"30 seconds", timed:30, cue:"Hands under shoulders, drive your knees in fast."}],
      finisher:{name:"Incline treadmill walk", secs:600, cue:"About 10–12% incline, 3 mph. Don't hold the rails. Breathe through your nose."}},
-  H:{intervals:[["High knees",30,"Run in place, knees up to hip height, pump your arms."],["Rest",30,"Walk around and breathe."],["Mountain climbers",30,"Hands under shoulders, drive your knees in fast."],["Rest",30,"Walk around and breathe."],["Burpees",20,"Smooth, not sloppy. Step back instead of jumping if your form breaks."],["Rest",40,"Shake it out. Next round starts with high knees."]], rounds:3,
+  H:{intervals:[["Jump rope",30,"Small bounces on the balls of your feet, elbows in, turn the rope with your wrists. Trip? Just restart. No rope? Do the same bounce without one."],["Rest",30,"Walk around and breathe."],["Mountain climbers",30,"Hands under shoulders, drive your knees in fast."],["Rest",30,"Walk around and breathe."],["Burpees",20,"Smooth, not sloppy. Step back instead of jumping if your form breaks."],["Rest",40,"Shake it out. Next round starts with high knees."]], rounds:3,
      circuit:[{name:"Goblet squat", target:"15 reps", cue:"One dumbbell at your chest. Sit all the way down, chest up."},
               {name:"Push-ups", target:"10–15 reps", cue:"Straight line from head to heels. Feet on a chair if 15 is easy."},
               {name:"One-arm dumbbell row", target:"12 per arm", cue:"Hand and knee on a chair. Pull to your hip."},
@@ -960,8 +976,8 @@ const PLAN = {
 const ORDER = ["U1","L1","U2","L2"];
 const RIR = " Stop when you have 1–2 good reps left.";
 const DAY = {
-  CG:{title:"Cardio", list:[{name:"Treadmill run", sets:8, target:"30 sec fast, 90 sec walk"}, ...COND_LIST("G"), {name:"Incline treadmill walk", sets:1, target:"10 min"}]},
-  CH:{title:"Cardio", list:[{name:"High knees", sets:3, target:"30 sec, then climbers and burpees"}, ...COND_LIST("H"), {name:"Plate squat hold", sets:1, target:"45 sec"}, {name:"Plate calf raises", sets:1, target:"45 sec"}, {name:"Stair walk", sets:1, target:"10 min"}]},
+  CG:{title:"Cardio", list:[{name:"Jump rope", sets:8, target:"30 sec on, 45 sec rest"}, ...COND_LIST("G"), {name:"Incline treadmill walk", sets:1, target:"10 min"}]},
+  CH:{title:"Cardio", list:[{name:"Jump rope", sets:3, target:"30 sec, then climbers and burpees"}, ...COND_LIST("H"), {name:"Plate squat hold", sets:1, target:"45 sec"}, {name:"Plate calf raises", sets:1, target:"45 sec"}, {name:"Stair walk", sets:1, target:"10 min"}]},
   U1G:{title:"Upper 1", list:[
     {st:"Bench + dumbbells", name:"Dumbbell bench press", sets:3, target:"8–10 reps", rest:120, perDb:true, cue:"Shoulder blades pinched together, feet flat. Lower the dumbbells to the sides of your chest over 2 seconds, press up."+RIR+""},
     {st:"Bench + dumbbells", name:"Seated dumbbell shoulder press", sets:2, target:"8–12 reps", rest:90, perDb:true, cue:"Same bench, back rest straight up. Back flat, lower to ear level and press up without clanking the dumbbells."},
@@ -1188,7 +1204,7 @@ function isoDay(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2
 /* Short badge for a logged session, plus its name for tooltips. Old-plan keys still work. */
 const LETTER_OLD = {A:"A", B:"B", M:"Q", R:"R", G1:"L", G2:"Ar"};
 const letterOf = d => /^[UL][12]/.test(d) ? d.slice(0,2) : d[0]==="C" ? "C" : (LETTER_OLD[d]||"·");
-const nameOf = d => d==="R" ? "Run" : d==="M" ? "Quick circuit" : dayTitle(d) + (/G$/.test(d) ? " (gym)" : /H$/.test(d) ? " (home)" : "");
+const nameOf = d => d==="R" ? "Cardio" : d==="M" ? "Quick circuit" : dayTitle(d) + (/G$/.test(d) ? " (gym)" : /H$/.test(d) ? " (home)" : "");
 const histName = e => e.title || (nameOf(e.day) + (e.cb===1?", easy day":e.cb===2?", ramp-up":""));
 function getHistory(){ const h = store.get("history"); return Array.isArray(h) ? h : []; }
 function weekStrip(){
@@ -1202,7 +1218,7 @@ function weekStrip(){
     return `<div class="wd ${(did||done.has(key))?"on":""} ${key===isoDay(now)?"today":""}"${title}><span>${l}</span><i>${label}</i></div>`;
   }).join("")}</div>`;
 }
-/* ---------- running plan (6 weeks, runs Mon / Wed / Fri / Sat) ---------- */
+/* ---------- optional cardio: 6-week jump rope plan, Wed and Sat (no running) ---------- */
 const RUN_DAYS = {2:"easy", 5:"long"};   // optional: lifting is the priority, steps do most of the extra burning
 const WD_NAMES = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 function mondayOf(d){ const m=new Date(d); m.setHours(12,0,0,0); m.setDate(m.getDate()-((m.getDay()+6)%7)); return m; }
@@ -1211,21 +1227,12 @@ function runStart(){ let v=store.get("runStart"); if(!v){ v=isoDay(mondayOf(new 
 function runWeek(){ return Math.max(1, Math.round((mondayOf(new Date())-runStart())/(7*864e5))+1); }
 function shiftWeek(d){ const st=runStart(); st.setDate(st.getDate()-7*d); if(st>mondayOf(new Date())) return; store.set("runStart", isoDay(st)); home(); }
 function runPlan(w, type){
-  const W=Math.min(Math.max(w,1),6);
-  const jog=n=>({name:"Easy jog", secs:Math.round(n*60), kind:"run", cue:"Conversational pace. You should be able to talk in full sentences."});
-  const walk=n=>({name:"Walk", secs:Math.round(n*60), kind:"run", cue:"Walk briskly and let your breathing settle."});
-  if(W<=2){ const k=type==="long"?5:4, st=[]; for(let i=0;i<k;i++){ st.push(jog(4)); st.push(walk(1)); }
-    return {title:type==="long"?"Long easy run":"Easy run", mins:k*5, summary:`${k} rounds of 4 min jog, 1 min walk`, steps:st}; }
-  if(type==="easy"){ const m=W===3?25:30; return {title:"Easy run", mins:m, summary:`${m} min nonstop at an easy pace`, steps:[{...jog(m),name:"Easy run"}]}; }
-  if(type==="long"){ const m={3:35,4:35,5:40,6:45}[W]; return {title:"Long easy run", mins:m, summary:`${m} min nonstop, slow and steady`,
-    steps:[{...jog(m),name:"Long easy run",cue:"Slow and steady. Finishing matters more than pace."}]}; }
-  if(W<=4){ const st=[{...jog(10),name:"Warm-up jog"}];
-    for(let i=0;i<6;i++){ st.push({name:"Fast stride", secs:30, kind:"run", cue:"Fast but relaxed, about 85% effort. Stand tall, quick feet."}); st.push(walk(1.5)); }
-    st.push({...jog(5),name:"Cool-down jog"});
-    return {title:"Strides", mins:27, summary:"10 min warm-up, 6 fast 30-second strides, 5 min cool-down", steps:st}; }
-  const m=W===5?15:20;
-  return {title:"Tempo run", mins:15+m, summary:`10 min warm-up, ${m} min comfortably hard, 5 min cool-down`,
-    steps:[{...jog(10),name:"Warm-up jog"},{name:"Comfortably hard", secs:m*60, kind:"run", cue:"A pace you could hold for about an hour. You can say a few words, not full sentences."},{...jog(5),name:"Cool-down jog"}]};
+  const W=Math.min(Math.max(w,1),6), [on,off,n]={1:[30,30,8],2:[30,30,10],3:[45,30,8],4:[45,30,10],5:[60,30,8],6:[60,30,10]}[W];
+  const rounds = type==="long" ? n+2 : n, st=[];
+  for(let i=1;i<=rounds;i++){ st.push({name:"Jump rope", secs:on, kind:"run", cue:`Round ${i} of ${rounds}. Small bounces on the balls of your feet, elbows in, turn the rope with your wrists. Trip? Just restart. No rope? Do the same bounce without one.`});
+    if(i<rounds) st.push({name:"Rest", secs:off, kind:"run", cue:"Shake out your arms and breathe."}); }
+  const mins=Math.round(rounds*(on+off)/60);
+  return {title:type==="long"?"Long jump rope":"Jump rope", mins, summary:`${rounds} rounds of ${on} sec jumping, ${off} sec rest`, steps:st};
 }
 function ranOn(key){ return getHistory().some(e=>e.date===key && e.day==="R"); }
 /* Only today's run can be removed. Past days are locked. */
@@ -1289,7 +1296,7 @@ function calendarBlock(){
   for(let d=1; d<=days; d++){
     const k=calMonth+"-"+String(d).padStart(2,"0"), list=by[k]||[], cls=["cd"];
     if(k===today) cls.push("today"); if(k>today) cls.push("future"); if(list.length) cls.push("has"); if(k===calSel) cls.push("sel");
-    const tags=list.slice(0,2).map(e=>`<i class="${calCls(e.day)}">${e.day==="R"?"Run":letterOf(e.day)}</i>`).join("")+(list.length>2?`<i class="more">+${list.length-2}</i>`:"");
+    const tags=list.slice(0,2).map(e=>`<i class="${calCls(e.day)}">${e.day==="R"?"C":letterOf(e.day)}</i>`).join("")+(list.length>2?`<i class="more">+${list.length-2}</i>`:"");
     const aria=`${toDate(k).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}: ${list.length?list.map(histName).join(", "):"no workout"}`;
     cells += list.length ? `<button class="${cls.join(" ")}" onclick="calPick('${k}')" aria-pressed="${k===calSel}" aria-label="${esc(aria)}"><span class="dn">${d}</span>${tags}</button>`
                          : `<span class="${cls.join(" ")}" aria-label="${esc(aria)}" role="img"><span class="dn">${d}</span></span>`;
@@ -1297,7 +1304,7 @@ function calendarBlock(){
   const sel=calSel&&by[calSel];
   const detail=sel?`<div class="calday" aria-live="polite"><b class="small">${esc(toDate(calSel).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</b>${sel.map(e=>`<p><span>${esc(histName(e))}</span><span class="muted">${e.mins?e.mins+" min":""}${e.reps?` · ${e.reps} reps`:""}</span></p>`).join("")}</div>`:"";
   const key=[["var(--accent)","Upper"],["var(--ink)","Lower"],["var(--warm)","Quick"],["var(--run)","Cardio"]].map(([c,n])=>`<span style="--k:${c}">${n}</span>`).join("");
-  return `<div class="section"><div class="sechead"><h3>Workouts done</h3><span class="muted small">${lifts} ${lifts===1?"workout":"workouts"}${runs?`, ${runs} ${runs===1?"run":"runs"}`:""} this month</span></div>
+  return `<div class="section"><div class="sechead"><h3>Workouts done</h3><span class="muted small">${lifts} ${lifts===1?"workout":"workouts"}${runs?`, ${runs} cardio`:""} this month</span></div>
     <div class="cal"><div class="calhead"><b>${esc(label)}</b><span class="wkctl"><button onclick="calShift(-1)" aria-label="Previous month" ${calMonth<=first?"disabled":""}>‹</button><button onclick="calShift(1)" aria-label="Next month" ${calMonth>=thisMonth?"disabled":""}>›</button></span></div>
       <div class="calgrid">${cells}</div>${detail}<div class="calkey">${key}</div></div></div>`;
 }
@@ -1403,21 +1410,21 @@ function runCard(){
   const w=runWeek(), now=new Date(), wd=(now.getDay()+6)%7, type=RUN_DAYS[wd], mon=mondayOf(now);
   const p = type ? runPlan(w,type) : null, doneToday = ranOn(isoDay(now));
   let nextTxt = "";
-  if(!type){ for(let i=1;i<=7;i++){ const d=(wd+i)%7; if(RUN_DAYS[d]!=null){ nextTxt=`Next run ${WD_NAMES[d]}: ${runPlan(w+(wd+i>6?1:0),RUN_DAYS[d]).title.toLowerCase()}.`; break; } } }
+  if(!type){ for(let i=1;i<=7;i++){ const d=(wd+i)%7; if(RUN_DAYS[d]!=null){ nextTxt=`Next cardio ${WD_NAMES[d]}: ${runPlan(w+(wd+i>6?1:0),RUN_DAYS[d]).title.toLowerCase()}.`; break; } } }
   const rows = Object.keys(RUN_DAYS).map(Number).map(d=>{
     const day=new Date(mon); day.setDate(mon.getDate()+d); const key=isoDay(day), rp=runPlan(w,RUN_DAYS[d]);
-    return `<div class="${d===wd?"today":""}"><span class="rd">${WD_NAMES[d]}</span><span class="rm">${ranOn(key)?'<i class="tick" aria-label="Done">✓</i>':rp.mins+"<small> min</small>"}</span><span class="rt">${esc(rp.title==="Long easy run"?"Long run":rp.title)}</span></div>`;
+    return `<div class="${d===wd?"today":""}"><span class="rd">${WD_NAMES[d]}</span><span class="rm">${ranOn(key)?'<i class="tick" aria-label="Done">✓</i>':rp.mins+"<small> min</small>"}</span><span class="rt">${esc(rp.title)}</span></div>`;
   }).join("");
-  return `<section class="runbox" aria-label="Running">
+  return `<section class="runbox" aria-label="Optional cardio">
     <div class="runtop"><div>
         <p class="kicker">${type?(doneToday?"Optional cardio · Done":"Optional cardio · Today"):"Optional cardio"}</p>
-        <h3>${type?esc(p.title):"No run today"}</h3></div>
+        <h3>${type?esc(p.title):"No cardio today"}</h3></div>
       <span class="wkctl"><button onclick="shiftWeek(-1)" aria-label="Previous week" ${w<=1?"disabled":""}>‹</button><span>Week ${w}${w>6?"":"/6"}</span><button onclick="shiftWeek(1)" aria-label="Next week">›</button></span></div>
     <p class="meta">${type?`${p.mins} min. ${esc(p.summary)}.`:`Lifting comes first. ${nextTxt}`}</p>
-    ${type&&!doneToday?`<div class="runbtns"><button class="btn" onclick="logRun('${type}')">I already ran</button><button class="btn light" onclick="startRun('${type}')">Start run</button></div>`:""}
-    ${doneToday?`<div class="runbtns"><button class="btn" onclick="unlogRun()">Undo, I didn't run today</button></div><p class="muted small">You can undo until midnight. After that, today's run is locked in.</p>`:""}
+    ${type&&!doneToday?`<div class="runbtns"><button class="btn" onclick="logRun('${type}')">I already did it</button><button class="btn light" onclick="startRun('${type}')">Start</button></div>`:""}
+    ${doneToday?`<div class="runbtns"><button class="btn" onclick="unlogRun()">Undo, I didn't do it today</button></div><p class="muted small">You can undo until midnight. After that, today's cardio is locked in.</p>`:""}
     <div class="runlist">${rows}</div>
-    <p class="muted small">${w>6?"Plan finished. Repeat week 6, or sign up for a 5K.":"Only if you have energy left. Easy means you can still talk. Sore shins or knees? Skip it and walk instead."}</p>
+    <p class="muted small">${w>6?"Plan finished. Keep repeating week 6.":"Only if you have energy left. Sore shins or calves? Skip it and walk instead."}</p>
   </section>`;
 }
 /* ---------- morning face check: puffy / normal / sharp, to spot what causes puffiness ---------- */
@@ -1443,7 +1450,7 @@ function winterCard(){
   const doneToday=(did[isoDay(new Date())]||[]).length>0;
   const what = today==="rest" ? "Rest day" : `Today: ${PLAN[today].title}`;
   const why = today==="rest" ? "Recovery is when muscle grows. Walk 20–30 minutes indoors, or do 10 easy minutes on the vibration plate and stretch. Enjoy the holiday."
-    : today==="C" ? "Intervals, a short circuit and a long incline walk. Treadmill at the gym; at home it's high knees, burpees, stairs and your vibration plate."
+    : today==="C" ? "Intervals, a short circuit and a long incline walk. Jump rope, burpees and climbers; at home the stairs and your vibration plate too. No running."
     : `${PLAN[today].focus}. Gym or home, both versions work.`;
   const tag = d => d==="rest" ? "" : d==="C" ? "C" : d;
   const cells = ["M","T","W","T","F","S","S"].map(d=>`<span class="dow" aria-hidden="true">${d}</span>`).join("") + WINTER.plan.map((d,k)=>{
@@ -1459,7 +1466,7 @@ function winterCard(){
     <p class="meta">${esc(why)}</p>
     <div class="calgrid">${cells}</div>
     ${faceCheck()}
-    <p class="wbnote"><b>U</b> upper · <b>L</b> lower · <b>C</b> cardio. Tap a day to load it. Missed one? Do it the next day and drop the next cardio day. No running outside: cardio is all indoors.</p>
+    <p class="wbnote"><b>U</b> upper · <b>L</b> lower · <b>C</b> cardio. Tap a day to load it. Missed one? Do it the next day and drop the next cardio day. No running: cardio is jump rope and indoor moves.</p>
   </section>`;
 }
 /* ---------- weekly goal: forgiving, counts any session, streak is in weeks ---------- */
@@ -1518,9 +1525,9 @@ function planGuide(){
     <p>Example: Mon Upper 1, Tue Lower 1, Thu Upper 2, Fri Lower 2. Any 4 days work, but try not to lift 3 days in a row.</p>
     <p>Every muscle gets trained twice a week, which builds muscle better than once. Each day has a gym and a home version, so a missed gym trip never breaks the week.</p>
     <p>At the gym, exercises are grouped by station (bench and dumbbells, machines, cables), so you finish everything at the bench before moving on and don't have to wait for it again later.</p>
-    <p>Other days: walk, play sport, or do the optional easy run. Take at least one full rest day.</p>`)}
+    <p>Other days: walk, play sport, or do the optional jump rope. Take at least one full rest day.</p>`)}
   ${inWinter()?sec("Winter break plan",`<p><b>Dec 21 – Jan 3, no school, so more training and more sleep.</b> 4 lifting days a week stay the base, plus an indoor cardio day once or twice a week. Rest days fall on the holidays. Never more than 2 lifting days in a row.</p>
-    <p><b>Cardio day:</b> 8 rounds of 30 seconds fast, 90 seconds walking on the treadmill, a 3-round circuit, then 10 minutes of incline walking. At home: high knees, mountain climbers and burpees, the same circuit with a plank on the vibration plate, squat holds and calf raises on the plate, then 10 minutes on the stairs.</p>
+    <p><b>Cardio day:</b> 8 rounds of 30 seconds jump rope and 45 seconds rest, a 3-round circuit, then 10 minutes of incline walking. At home: jump rope, mountain climbers and burpees, the same circuit with a plank on the vibration plate, squat holds and calf raises on the plate, then 10 minutes on the stairs.</p>
     <p><b>The vibration plate</b> is a bonus, not a fat burner: it warms you up, makes holds like squats and planks harder, and loosens tight legs afterwards. Low or medium setting, soft knees (never locked), 10 minutes or less a session, and not straight after eating.</p>
     <p><b>Holiday food:</b> enjoy the big meals, but get protein at every meal, fill half the plate with vegetables or fruit, and keep snacks and sugary drinks from becoming all day.</p>
     <p><b>Sleep 8½–9 hours</b> with the same bedtime every night. From Dec 31, move it 30 minutes earlier each night so the first school morning isn't a shock.</p>`):""}
@@ -1530,7 +1537,7 @@ function planGuide(){
     <p><b>Squats, lunges, leg press and deadlifts:</b> take a breath in at the top and tighten your abs like you're about to be poked in the stomach. Stay tight on the way down, then breathe out as you stand up. That brace protects your lower back.</p>
     <p><b>Never hold your breath for a whole set.</b> Holding it for many reps makes you light-headed. One breath per rep is the rhythm.</p>
     <p><b>Planks and holds:</b> short, steady breaths through your nose with your abs tight.</p>
-    <p><b>Cardio:</b> breathe through your nose when it's easy. When it gets hard, switch to your mouth. Can't talk at all on an easy run? Slow down.</p>
+    <p><b>Cardio:</b> breathe through your nose when it's easy. When it gets hard, switch to your mouth. Jump rope: steady breaths, in through your nose and out through your mouth, mouth only when it gets hard.</p>
     <p><b>Between sets and in stretches:</b> slow breaths, in through your nose for 4 seconds and out through your mouth for 6. Your heart rate drops faster, so you're ready sooner.</p>`)}
   ${sec("How to get stronger",`<p><b>Stop each set with 1–2 good reps left.</b> Not to failure: you grow just as well and recover faster.</p>
     <p><b>Double progression.</b> Each exercise has a rep range like 8–12. Use the same weight until you hit the top on every set, then add 5 lb next time and start at the bottom of the range again. The app tracks this and tells you when.</p>
@@ -1727,6 +1734,7 @@ const BREATH = {
   plank: "Short, steady breaths through your nose. Keep your abs tight. <b>Don't hold your breath.</b>",
   hold: "Steady breaths, in through your nose, out through your mouth. <b>Don't hold your breath</b>, even when it burns.",
   hang: "Slow, relaxed breaths through your nose. Let your shoulders relax.",
+  rope: "Steady breaths: <b>in</b> through your nose, <b>out</b> through your mouth. Switch to your mouth only when it gets hard. Keep your shoulders relaxed.",
   fast: "Quick, steady breaths through your mouth. Breathe out hard on each effort. <b>Don't hold your breath.</b>",
   run: "Easy: through your nose, or in through your nose and out through your mouth. Hard: through your mouth, in rhythm with your steps.",
   walk: "Through your nose. If you can't, slow down a little.",
@@ -1749,9 +1757,8 @@ const BREATH_OF = {
   "Cable crunch":"crunch","Hanging knee raises":"crunch",
   "Plank":"plank","Plate plank":"plank","Plate squat hold":"hold",
   "Dead hang":"hang",
-  "Burpees":"fast","Mountain climbers":"fast","High knees":"fast","Treadmill run":"run",
-  "Easy jog":"run","Easy run":"run","Long easy run":"run","Warm-up jog":"run","Cool-down jog":"run","Fast stride":"run","Comfortably hard":"run",
-  "Walk":"walk","Incline walk":"walk","Incline treadmill walk":"walk","Treadmill walk":"walk","Stair walk":"walk",
+  "Jump rope":"rope","Burpees":"fast","Mountain climbers":"fast",
+  "Walk":"walk","Incline walk":"walk","Incline treadmill walk":"walk","Stair walk":"walk",
   "Vibration plate warm-up":"hang","Vibration plate cool-down":"stretch",
 };
 function breathFor(s){
@@ -1833,7 +1840,7 @@ function draw(){
   document.documentElement.classList.toggle("tbl", !s.secs && !s.timed && S.phase!=="rest" && !s.noLog && s.logIdx==null && (s.sets||0)>=2 && (s.sets||0)<=8);
   setPhase(s.kind==="warm"?"warm":s.kind==="cool"?"cool":s.kind==="run"?"run":"work");
   const unit = ((s.round || s.noLog) && !s.superset) ? "round" : "set", curN = s.round||S.set, totN = s.rounds||s.sets;
-  const kinds = {warm:"Warm-up", work:"Workout", cool:"Cool-down", run:S.day==="R"?"Run":"Cardio"};
+  const kinds = {warm:"Warm-up", work:"Workout", cool:"Cool-down", run:"Cardio"};
   const inKind = S.steps.filter(x=>x.kind===s.kind), pos = inKind.indexOf(s)+1;
   let metric = "", dock = "";
   if(s.secs && !timed()){
@@ -1886,7 +1893,7 @@ function draw(){
      <span style="width:40px"></span>
    </div>
    <div class="stage player-stage"><canvas id="demo" data-anim="${ANIM_BY_NAME[s.name]||""}" role="img" aria-label="Animated demo of ${esc(s.name)}"></canvas>
-     ${s.kind==="run"&&S.day==="R"?"":`<a href="${yt(s.q||s.name)}" target="_blank" rel="noopener">Watch video</a>`}</div>
+     ${s.isRest||s.name==="Rest"?"":`<a href="${yt(s.q||s.name)}" target="_blank" rel="noopener">Watch video</a>`}</div>
    <div class="title"><h2${s.name.length>18?' style="font-size:2.35rem"':''}>${esc(s.name)}</h2>${s.target?`<p class="target">${esc(s.target)}</p>`:""}</div>
    ${metric}
    ${breathLine(s)}
@@ -1927,8 +1934,8 @@ function finish(){
     const mins=Math.max(1,Math.round((Date.now()-S.t0)/60000)), hist=getHistory();
     hist.push({id:Date.now(), date:isoDay(new Date()), day:"R", title:S.runTitle, mins:S.runMins}); store.set("history", hist.slice(-200));
     const dates=new Set(store.get("doneDates")||[]); dates.add(isoDay(new Date())); store.set("doneDates",[...dates].slice(-60));
-    $(`<div class="done-hero"><div class="done-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="eyebrow">Run complete</p><h1>${esc(S.runTitle)}</h1>
-        <p class="muted">Stretch your calves and hamstrings, and drink some water.</p></div>
+    $(`<div class="done-hero"><div class="done-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="eyebrow">Cardio complete</p><h1>${esc(S.runTitle)}</h1>
+        <p class="muted">Stretch your calves and drink some water.</p></div>
       ${weekStrip()}
       ${goalLine()}
       <div class="stats"><div class="stat"><b>${S.runMins}</b><span>min planned</span></div>
